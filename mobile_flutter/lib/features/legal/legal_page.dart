@@ -16,8 +16,9 @@ class LegalPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final v = context.v;
     final s = context.s;
-    final bootstrap = ref.watch(bootstrapProvider);
     final titleKey = type == 'terms' ? 'terms' : type == 'privacy' ? 'privacy' : 'portrait';
+    // 启动接口只带版本号，进入协议页再按需拉取全文。
+    final legal = ref.watch(legalDocumentsProvider(type));
 
     return Scaffold(
       backgroundColor: v.bg,
@@ -29,18 +30,18 @@ class LegalPage extends ConsumerWidget {
               subtitle: s.t('appName'),
             ),
             Expanded(
-              child: bootstrap.when(
+              child: legal.when(
                 loading: () => const LoadingView(),
                 error: (error, _) => ErrorState(
                   message: ApiClient.toException(error).message,
-                  onRetry: () => ref.invalidate(bootstrapProvider),
+                  onRetry: () => ref.invalidate(legalDocumentsProvider(type)),
                   retryLabel: s.t('retry'),
                 ),
-                data: (boot) {
-                  final docs = listOfMaps(boot['legal_documents']);
+                data: (payload) {
+                  final docs = listOfMaps(payload['documents']);
                   final doc = docs.firstWhere(
                     (item) => strOf(item['doc_type']) == type,
-                    orElse: () => <String, dynamic>{},
+                    orElse: () => docs.isEmpty ? <String, dynamic>{} : docs.first,
                   );
                   final content = strOf(doc['content_md']);
                   return SingleChildScrollView(

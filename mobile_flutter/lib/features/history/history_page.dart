@@ -128,7 +128,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                                             fit: StackFit.expand,
                                             children: [
                                               RemoteImage(
-                                                strOf(outfit['still_url'], strOf(outfit['render_url'])),
+                                                strOf(outfit['thumb_url'], strOf(outfit['still_url'], strOf(outfit['render_url']))),
                                                 placeholder: Container(color: v.canvas),
                                               ),
                                               if (hasVideo)

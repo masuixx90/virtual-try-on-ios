@@ -526,7 +526,7 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
                   Container(
                     color: v.canvas,
                     child: RemoteImage(
-                      strOf(item['cutout_url'], strOf(item['studio_url'], strOf(item['raw_url']))),
+                      strOf(item['thumb_url'], strOf(item['cutout_url'], strOf(item['studio_url'], strOf(item['raw_url'])))),
                       fit: BoxFit.contain,
                       placeholder: Icon(Icons.checkroom_outlined, size: 22, color: v.muted),
                     ),

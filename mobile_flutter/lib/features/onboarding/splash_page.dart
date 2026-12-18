@@ -21,10 +21,11 @@ class _SplashPageState extends ConsumerState<SplashPage> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+    // 本地登录态命中时 100ms 内直接进入首页，网络资料在后台静默刷新。
+    _timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
       _ticks++;
       final auth = ref.read(authProvider);
-      if (auth.ready || _ticks > 20) {
+      if (auth.ready || _ticks > 15) {
         _timer?.cancel();
         if (!mounted) return;
         context.go(auth.signedIn ? '/home' : '/login');

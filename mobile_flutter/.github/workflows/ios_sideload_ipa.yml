@@ -11,7 +11,7 @@ permissions:
 jobs:
   build-ios-ipa:
     name: flutter build ios --no-codesign
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
 
     steps:

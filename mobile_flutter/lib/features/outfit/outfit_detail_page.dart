@@ -177,7 +177,7 @@ class _OutfitDetailPageState extends ConsumerState<OutfitDetailPage> {
                                             ),
                                             clipBehavior: Clip.antiAlias,
                                             child: RemoteImage(
-                                              strOf(item['cutout_url'], strOf(item['studio_url'], strOf(item['raw_url']))),
+                                              strOf(item['thumb_url'], strOf(item['cutout_url'], strOf(item['studio_url'], strOf(item['raw_url'])))),
                                               fit: BoxFit.contain,
                                             ),
                                           ),

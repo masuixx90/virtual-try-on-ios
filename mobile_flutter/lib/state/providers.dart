@@ -124,28 +124,47 @@ class AuthState {
 
 class AuthController extends StateNotifier<AuthState> {
   AuthController(this._api) : super(const AuthState()) {
-    unawaited(restore());
+    _restoreCached();
   }
 
   final ApiService _api;
 
-  Future<void> restore() async {
+  /// 冷启动先恢复本地登录态，再后台静默刷新用户资料。
+  void _restoreCached() {
     final token = LocalStore.token ?? '';
     if (token.isEmpty) {
       state = const AuthState(ready: true);
       return;
     }
+    final cached = LocalStore.userJson ?? _fallbackUser();
+    state = AuthState(ready: true, token: token, user: cached);
+    unawaited(_refreshSession(token));
+  }
+
+  Map<String, dynamic>? _fallbackUser() {
+    if (LocalStore.userId.isEmpty) return null;
+    return {
+      'id': LocalStore.userId,
+      'nickname': LocalStore.nickname,
+      'avatar_url': LocalStore.avatarUrl,
+      'plan_tier': 'free',
+    };
+  }
+
+  Future<void> _refreshSession(String token) async {
     try {
       final data = await _api.me();
-      state = AuthState(
-        ready: true,
-        token: token,
-        user: mapOf(data['user']),
-      );
+      if (state.token != token) return;
+      final user = mapOf(data['user']);
+      LocalStore.userJson = user;
+      state = AuthState(ready: true, token: token, user: user);
       await _loadGrowth();
-    } catch (_) {
-      await LocalStore.clearAuth();
-      state = const AuthState(ready: true);
+    } catch (error) {
+      if (error is ApiException && error.status == 401) {
+        await LocalStore.clearAuth();
+        if (state.token == token) state = const AuthState(ready: true);
+      }
+      // 网络失败时保留本地快照，避免冷启动闪回登录页
     }
   }
 
@@ -192,6 +211,7 @@ class AuthController extends StateNotifier<AuthState> {
     LocalStore.userId = strOf(user['id']);
     LocalStore.nickname = strOf(user['nickname']);
     LocalStore.avatarUrl = strOf(user['avatar_url']);
+    LocalStore.userJson = user;
     LocalStore.agreed = true;
     state = AuthState(ready: true, token: token, user: user);
     await refresh();
@@ -210,7 +230,9 @@ class AuthController extends StateNotifier<AuthState> {
     if (state.token.isEmpty) return;
     try {
       final data = await _api.me();
-      state = state.copyWith(user: mapOf(data['user']));
+      final user = mapOf(data['user']);
+      LocalStore.userJson = user;
+      state = state.copyWith(user: user);
       await _loadGrowth();
     } catch (_) {
       // 保持旧状态，避免网络抖动导致页面闪断
@@ -231,6 +253,7 @@ class AuthController extends StateNotifier<AuthState> {
   void applyUser(Map<String, dynamic> user) {
     LocalStore.nickname = strOf(user['nickname']);
     LocalStore.avatarUrl = strOf(user['avatar_url']);
+    LocalStore.userJson = user;
     state = state.copyWith(user: user);
   }
 
@@ -250,9 +273,40 @@ final authProvider = StateNotifierProvider<AuthController, AuthState>(
 
 // ---------------------------------------------------------------- 启动配置
 
-final bootstrapProvider = FutureProvider<Map<String, dynamic>>((ref) async {
-  return ref.watch(apiProvider).bootstrap();
-});
+class BootstrapController extends StateNotifier<AsyncValue<Map<String, dynamic>>> {
+  BootstrapController(this._api) : super(const AsyncValue.loading()) {
+    final cached = LocalStore.bootstrapCache;
+    if (cached != null) state = AsyncValue.data(cached);
+    unawaited(refresh());
+  }
+
+  final ApiService _api;
+  bool _loading = false;
+
+  Future<void> refresh() async {
+    if (_loading) return;
+    _loading = true;
+    try {
+      final data = await _api.bootstrap();
+      LocalStore.bootstrapCache = data;
+      state = AsyncValue.data(data);
+    } catch (error, stack) {
+      if (!state.hasValue) state = AsyncValue.error(error, stack);
+    } finally {
+      _loading = false;
+    }
+  }
+}
+
+final bootstrapProvider =
+    StateNotifierProvider<BootstrapController, AsyncValue<Map<String, dynamic>>>(
+  (ref) => BootstrapController(ref.watch(apiProvider)),
+);
+
+/// 合规协议全文按需拉取，避免启动接口内嵌大文本。
+final legalDocumentsProvider = FutureProvider.family<Map<String, dynamic>, String>(
+  (ref, type) => ref.watch(apiProvider).legalDocuments(type: type),
+);
 
 // ---------------------------------------------------------------- 衣柜
 

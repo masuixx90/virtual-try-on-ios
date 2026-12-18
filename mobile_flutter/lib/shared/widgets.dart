@@ -1,6 +1,11 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../core/cache/media_cache.dart';
 import '../core/config.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/json_utils.dart';
@@ -32,6 +37,7 @@ class RemoteImage extends StatelessWidget {
     this.height,
     this.radius = 0,
     this.placeholder,
+    this.decodeWidth,
   });
 
   final String? url;
@@ -41,6 +47,9 @@ class RemoteImage extends StatelessWidget {
   final double radius;
   final Widget? placeholder;
 
+  /// 解码目标宽度（物理像素）；不传时按控件宽度或 1080 上限自动计算。
+  final int? decodeWidth;
+
   @override
   Widget build(BuildContext context) {
     final v = context.v;
@@ -49,31 +58,41 @@ class RemoteImage extends StatelessWidget {
     if (resolved.isEmpty) {
       child = placeholder ?? _fallback(v);
     } else {
-      child = Image.network(
-        resolved,
+      final targetWidth = decodeWidth ?? _targetDecodeWidth(context);
+      child = CachedNetworkImage(
+        imageUrl: resolved,
+        cacheManager: vestiaImageCacheManager,
         fit: fit,
         width: width,
         height: height,
-        errorBuilder: (_, _, _) => placeholder ?? _fallback(v),
-        loadingBuilder: (context, widget, progress) {
-          if (progress == null) return widget;
-          return Container(
-            width: width,
-            height: height,
-            color: v.glass,
-            alignment: Alignment.center,
-            child: SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 1.4, color: v.muted),
-            ),
-          );
-        },
+        memCacheWidth: targetWidth,
+        maxWidthDiskCache: targetWidth,
+        fadeInDuration: const Duration(milliseconds: 140),
+        placeholder: (_, _) => _loading(v),
+        errorWidget: (_, _, _) => placeholder ?? _fallback(v),
       );
     }
     if (radius <= 0) return child;
     return ClipRRect(borderRadius: BorderRadius.circular(radius), child: child);
   }
+
+  int _targetDecodeWidth(BuildContext context) {
+    final logical = width != null && width! > 0 ? width! : 360.0;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return (logical * dpr).clamp(160, 1080).round();
+  }
+
+  Widget _loading(VestiaTokens v) => Container(
+        width: width,
+        height: height,
+        color: v.glass,
+        alignment: Alignment.center,
+        child: SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 1.4, color: v.muted),
+        ),
+      );
 
   Widget _fallback(VestiaTokens v) => Container(
         width: width,
@@ -642,8 +661,9 @@ Future<T?> showVestiaSheet<T>(BuildContext context, Widget child, {bool isScroll
   );
 }
 
-class NetworkVideo extends StatefulWidget {
-  const NetworkVideo(
+/// 展示视频缓存播放器：首次边下边播并落盘，之后直接读本地文件秒播。
+class CachedVideoPlayer extends StatefulWidget {
+  const CachedVideoPlayer(
     this.url, {
     super.key,
     this.autoPlay = true,
@@ -659,10 +679,10 @@ class NetworkVideo extends StatefulWidget {
   final BoxFit fit;
 
   @override
-  State<NetworkVideo> createState() => _NetworkVideoState();
+  State<CachedVideoPlayer> createState() => _CachedVideoPlayerState();
 }
 
-class _NetworkVideoState extends State<NetworkVideo> {
+class _CachedVideoPlayerState extends State<CachedVideoPlayer> {
   VideoPlayerController? _controller;
   bool _muted = true;
   bool _failed = false;
@@ -670,22 +690,61 @@ class _NetworkVideoState extends State<NetworkVideo> {
   @override
   void initState() {
     super.initState();
-    _init();
+    unawaited(_init());
   }
 
   Future<void> _init() async {
     final url = AppConfig.mediaUrl(widget.url);
-    if (url.isEmpty) return;
-    final controller = VideoPlayerController.networkUrl(Uri.parse(url));
-    _controller = controller;
+    if (url.isEmpty) {
+      if (mounted) setState(() => _failed = true);
+      return;
+    }
+
+    File? cached;
+    try {
+      final info = await vestiaVideoCacheManager.getFileFromCache(url);
+      if (info != null && await info.file.exists() && await info.file.length() > 0) {
+        cached = info.file;
+      }
+    } catch (_) {
+      // 缓存索引异常时退回网络播放
+    }
+
+    if (cached != null && await _play(VideoPlayerController.file(cached))) {
+      return;
+    }
+
+    final network = VideoPlayerController.networkUrl(Uri.parse(url));
+    if (await _play(network)) {
+      // 首播不阻塞，后台落盘供下次秒播。
+      unawaited(() async {
+        try {
+          await vestiaVideoCacheManager.downloadFile(url);
+        } catch (_) {
+          // 缓存失败不影响当前播放
+        }
+      }());
+    } else if (mounted) {
+      setState(() => _failed = true);
+    }
+  }
+
+  Future<bool> _play(VideoPlayerController controller) async {
     try {
       await controller.initialize();
       await controller.setLooping(widget.loop);
-      await controller.setVolume(0);
+      await controller.setVolume(_muted ? 0 : 1);
       if (widget.autoPlay) await controller.play();
-      if (mounted) setState(() {});
+      if (!mounted) {
+        await controller.dispose();
+        return false;
+      }
+      _controller = controller;
+      setState(() {});
+      return true;
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      await controller.dispose();
+      return false;
     }
   }
 
@@ -749,6 +808,33 @@ class _NetworkVideoState extends State<NetworkVideo> {
       ],
     );
   }
+}
+
+/// 兼容原有调用点，内部统一走 CachedVideoPlayer。
+class NetworkVideo extends StatelessWidget {
+  const NetworkVideo(
+    this.url, {
+    super.key,
+    this.autoPlay = true,
+    this.loop = true,
+    this.showMuteButton = true,
+    this.fit = BoxFit.cover,
+  });
+
+  final String url;
+  final bool autoPlay;
+  final bool loop;
+  final bool showMuteButton;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) => CachedVideoPlayer(
+        url,
+        autoPlay: autoPlay,
+        loop: loop,
+        showMuteButton: showMuteButton,
+        fit: fit,
+      );
 }
 
 class GradientText extends StatelessWidget {

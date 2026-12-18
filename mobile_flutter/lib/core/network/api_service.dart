@@ -8,6 +8,11 @@ class ApiService {
 
   Future<Map<String, dynamic>> bootstrap() => _client.getMap('/v1/app/bootstrap');
 
+  Future<Map<String, dynamic>> legalDocuments({String? type}) =>
+      _client.getMap('/v1/app/legal-documents', query: {
+        if (type != null && type.isNotEmpty) 'doc_type': type,
+      });
+
   Future<Map<String, dynamic>> emailLogin({
     required String email,
     required String code,

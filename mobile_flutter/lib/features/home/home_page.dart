@@ -23,7 +23,7 @@ class HomePage extends ConsumerWidget {
       body: RefreshIndicator(
         color: v.accent,
         onRefresh: () async {
-          ref.invalidate(bootstrapProvider);
+          await ref.read(bootstrapProvider.notifier).refresh();
           await ref.read(authProvider.notifier).refresh();
         },
         child: CustomScrollView(
@@ -344,7 +344,7 @@ class HomePage extends ConsumerWidget {
                         fit: StackFit.expand,
                         children: [
                           RemoteImage(
-                            strOf(outfit['still_url'], strOf(outfit['render_url'])),
+                            strOf(outfit['thumb_url'], strOf(outfit['still_url'], strOf(outfit['render_url']))),
                             placeholder: Container(color: context.v.surfaceHi),
                           ),
                           Positioned(

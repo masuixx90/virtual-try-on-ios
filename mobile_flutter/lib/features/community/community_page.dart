@@ -242,6 +242,7 @@ class _CommunityPageState extends ConsumerState<CommunityPage> {
     final hasVideo = boolOf(post['has_video']);
     final videoUrl = strOf(post['video_url']);
     final coverUrl = strOf(post['cover_url'], strOf(post['still_url']));
+    final coverThumbUrl = strOf(post['cover_thumb_url'], coverUrl);
     final liked = boolOf(post['liked']);
     final aspect = index % 5 == 0 ? 0.74 : (index % 3 == 0 ? 0.86 : 1.0);
     final level = intOf(author['display_level'], intOf(author['level'], 1));
@@ -269,7 +270,7 @@ class _CommunityPageState extends ConsumerState<CommunityPage> {
                   if (hasVideo && _activeVideo == id && videoUrl.isNotEmpty)
                     NetworkVideo(videoUrl, showMuteButton: false)
                   else
-                    RemoteImage(coverUrl, placeholder: Container(color: v.canvas)),
+                    RemoteImage(coverThumbUrl, placeholder: Container(color: v.canvas)),
                   if (hasVideo && _activeVideo != id)
                     Positioned(
                       right: 8,
