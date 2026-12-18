@@ -1,0 +1,18 @@
+name: Runner Probe
+
+on:
+  push:
+    paths:
+      - '.github/workflows/runner_probe.yml'
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo linux-ok
+
+  mac:
+    runs-on: macos-14
+    steps:
+      - run: echo mac-ok
