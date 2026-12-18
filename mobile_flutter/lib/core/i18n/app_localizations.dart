@@ -153,12 +153,12 @@ class AppStrings {
 
     'fittingTitle': {AppLocale.zhHans: '试衣间', AppLocale.zhHant: '試衣間', AppLocale.en: 'Atelier'},
     'modeAI': {AppLocale.zhHans: 'AI 试穿', AppLocale.zhHant: 'AI 試穿', AppLocale.en: 'AI Try-on'},
-    'modeCanvas': {AppLocale.zhHans: '自由拖拽', AppLocale.zhHant: '自由拖曳', AppLocale.en: 'Canvas'},
+    'modeCanvas': {AppLocale.zhHans: '自由搭配', AppLocale.zhHant: '自由搭配', AppLocale.en: 'Canvas'},
     'quickPoses': {AppLocale.zhHans: '精选姿势', AppLocale.zhHant: '精選姿勢', AppLocale.en: 'Featured poses'},
     'allPoses': {AppLocale.zhHans: '全部姿势', AppLocale.zhHant: '全部姿勢', AppLocale.en: 'All poses'},
     'mood': {AppLocale.zhHans: '神态', AppLocale.zhHant: '神態', AppLocale.en: 'Expression'},
     'layers': {AppLocale.zhHans: '叠穿分层', AppLocale.zhHant: '疊穿分層', AppLocale.en: 'Layering'},
-    'selectGarments': {AppLocale.zhHans: '选择今日单品', AppLocale.zhHant: '選擇今日單品', AppLocale.en: 'Pick your pieces'},
+    'selectGarments': {AppLocale.zhHans: '选衣 / 换搭', AppLocale.zhHant: '選衣 / 換搭', AppLocale.en: 'Select pieces'},
     'noGarmentSelected': {AppLocale.zhHans: '请选择至少一件单品', AppLocale.zhHant: '請選擇至少一件單品', AppLocale.en: 'Select at least one piece'},
     'submitTryon': {AppLocale.zhHans: '生成 AI 上身照', AppLocale.zhHant: '生成 AI 上身照', AppLocale.en: 'Generate AI still'},
     'submitVideo': {AppLocale.zhHans: '生成 5 秒视频', AppLocale.zhHant: '生成 5 秒影片', AppLocale.en: 'Generate 5s video'},
@@ -305,6 +305,70 @@ class AppStrings {
     'loginExpired': {AppLocale.zhHans: '登录已过期，请重新登录', AppLocale.zhHant: '登入已過期，請重新登入', AppLocale.en: 'Session expired. Please sign in again.'},
     'operationFailed': {AppLocale.zhHans: '操作失败，请重试', AppLocale.zhHant: '操作失敗，請重試', AppLocale.en: 'Something went wrong.'},
     'notAllowed': {AppLocale.zhHans: '当前套餐不支持该功能', AppLocale.zhHant: '目前方案不支援該功能', AppLocale.en: 'Your plan does not include this feature.'},
+
+    // ---------- v1.1 首页 / 天气 / 快捷入口 ----------
+    'weatherTitle': {AppLocale.zhHans: '今日天气 & 穿搭推荐', AppLocale.zhHant: '今日天氣 & 穿搭推薦', AppLocale.en: "Today's weather & outfit"},
+    'weatherPlaceholder': {AppLocale.zhHans: '推荐为占位数据，接入定位天气与风格档案后自动更新', AppLocale.zhHant: '推薦為佔位資料，接入定位天氣與風格檔案後自動更新', AppLocale.en: 'Placeholder for now — updates once weather and your style profile are connected.'},
+    'tryRecommendation': {AppLocale.zhHans: '去试穿推荐', AppLocale.zhHant: '去試穿推薦', AppLocale.en: 'Try this look'},
+    'quickStartFitting': {AppLocale.zhHans: '开始试衣', AppLocale.zhHant: '開始試衣', AppLocale.en: 'Start fitting'},
+    'quickCanvas': {AppLocale.zhHans: '自由画布', AppLocale.zhHant: '自由畫布', AppLocale.en: 'Free canvas'},
+    'quickWardrobe': {AppLocale.zhHans: '我的衣柜', AppLocale.zhHant: '我的衣櫥', AppLocale.en: 'My wardrobe'},
+    'quickMarket': {AppLocale.zhHans: '衣柜市场', AppLocale.zhHant: '衣櫥市場', AppLocale.en: 'Market'},
+    'quickStyleMe': {AppLocale.zhHans: 'Style Me', AppLocale.zhHant: 'Style Me', AppLocale.en: 'Style Me'},
+    'quickAvatar': {AppLocale.zhHans: '数字分身', AppLocale.zhHant: '數位分身', AppLocale.en: 'Digital twin'},
+    'quickStartFittingSub': {AppLocale.zhHans: '5s 视频直出', AppLocale.zhHant: '5s 影片直出', AppLocale.en: '5s video'},
+    'quickCanvasSub': {AppLocale.zhHans: '拖拽搭配出片', AppLocale.zhHant: '拖曳搭配出片', AppLocale.en: 'Drag & style'},
+    'quickWardrobeSub': {AppLocale.zhHans: '管理你的单品', AppLocale.zhHant: '管理你的單品', AppLocale.en: 'Your pieces'},
+    'quickMarketSub': {AppLocale.zhHans: '官方精选单品', AppLocale.zhHant: '官方精選單品', AppLocale.en: 'Curated pieces'},
+    'quickStyleMeSub': {AppLocale.zhHans: 'AI 帮你搭', AppLocale.zhHant: 'AI 幫你搭', AppLocale.en: 'AI styling'},
+    'quickAvatarSub': {AppLocale.zhHans: '2 张照片建模', AppLocale.zhHant: '2 張照片建模', AppLocale.en: '2 photos'},
+
+    // ---------- v1.1 完善时尚档案 ----------
+    'profileOnboardingTitle': {AppLocale.zhHans: '完善您的时尚档案', AppLocale.zhHant: '完善您的時尚檔案', AppLocale.en: 'Complete your style profile'},
+    'profileOnboardingSub': {AppLocale.zhHans: '设置唯一用户名，方便好友找到你，也用于社区展示。', AppLocale.zhHant: '設定唯一使用者名稱，方便好友找到你，也用於社群展示。', AppLocale.en: 'Pick a unique username so friends can find you and it shows in the community.'},
+    'usernameLabel': {AppLocale.zhHans: '用户名', AppLocale.zhHant: '使用者名稱', AppLocale.en: 'Username'},
+    'usernameHint': {AppLocale.zhHans: '2~24 位字母、数字、下划线或中文', AppLocale.zhHant: '2~24 位字母、數字、底線或中文', AppLocale.en: '2-24 letters, numbers, underscores or Chinese'},
+    'emailLabel': {AppLocale.zhHans: '联系邮箱', AppLocale.zhHant: '聯絡電子郵件', AppLocale.en: 'Contact email'},
+    'emailContactHint': {AppLocale.zhHans: '用于接收订单与账号通知', AppLocale.zhHant: '用於接收訂單與帳號通知', AppLocale.en: 'For order and account notifications'},
+    'profileSave': {AppLocale.zhHans: '保存并进入 VESTIA', AppLocale.zhHant: '儲存並進入 VESTIA', AppLocale.en: 'Save and enter VESTIA'},
+    'profileRequired': {AppLocale.zhHans: '请先完善用户名与邮箱', AppLocale.zhHant: '請先完善使用者名稱與電子郵件', AppLocale.en: 'Please complete your username and email first.'},
+    'welcomeBack': {AppLocale.zhHans: '欢迎回来', AppLocale.zhHant: '歡迎回來', AppLocale.en: 'Welcome back'},
+
+    // ---------- v1.1 单品清单 / 衣柜市场 ----------
+    'outfitGarments': {AppLocale.zhHans: '本套穿搭单品', AppLocale.zhHant: '本套穿搭單品', AppLocale.en: 'Pieces in this look'},
+    'collectToWardrobe': {AppLocale.zhHans: '收进衣柜', AppLocale.zhHant: '收進衣櫥', AppLocale.en: 'Save to wardrobe'},
+    'trySameItem': {AppLocale.zhHans: '试穿同款', AppLocale.zhHant: '試穿同款', AppLocale.en: 'Try this piece'},
+    'collected': {AppLocale.zhHans: '已收进衣柜', AppLocale.zhHant: '已收進衣櫥', AppLocale.en: 'Saved'},
+    'marketTabMine': {AppLocale.zhHans: '我的衣柜', AppLocale.zhHant: '我的衣櫥', AppLocale.en: 'My wardrobe'},
+    'marketTabMarket': {AppLocale.zhHans: '衣柜市场', AppLocale.zhHant: '衣櫥市場', AppLocale.en: 'Market'},
+    'shareToMarket': {AppLocale.zhHans: '分享到衣柜市场', AppLocale.zhHant: '分享到衣櫥市場', AppLocale.en: 'Share to market'},
+    'shareSubmitted': {AppLocale.zhHans: '已提交分享，审核通过后全员可见', AppLocale.zhHant: '已提交分享，審核通過後全員可見', AppLocale.en: 'Shared. Visible once approved.'},
+    'marketEmpty': {AppLocale.zhHans: '市场暂时没有单品，稍后再来看看', AppLocale.zhHant: '市場暫時沒有單品，稍後再來看看', AppLocale.en: 'No pieces in the market yet.'},
+    'marketSearch': {AppLocale.zhHans: '搜索单品 / 品类', AppLocale.zhHant: '搜尋單品 / 品類', AppLocale.en: 'Search pieces'},
+    'marketOfficial': {AppLocale.zhHans: '官方', AppLocale.zhHant: '官方', AppLocale.en: 'Official'},
+    'marketUserShared': {AppLocale.zhHans: '用户分享', AppLocale.zhHant: '使用者分享', AppLocale.en: 'Shared'},
+    'marketInWardrobe': {AppLocale.zhHans: '已在衣柜', AppLocale.zhHant: '已在衣櫥', AppLocale.en: 'In wardrobe'},
+
+    // ---------- v1.1 试衣间双模式 ----------
+    'modeImmersive': {AppLocale.zhHans: '沉浸试衣', AppLocale.zhHant: '沉浸試衣', AppLocale.en: 'Immersive'},
+    'generateStill': {AppLocale.zhHans: '生成定妆照', AppLocale.zhHant: '生成定妝照', AppLocale.en: 'Generate still'},
+    'generateVideo': {AppLocale.zhHans: '生成 5s 视频', AppLocale.zhHant: '生成 5s 影片', AppLocale.en: 'Generate 5s video'},
+    'choosePose': {AppLocale.zhHans: '选择生成姿势', AppLocale.zhHant: '選擇生成姿勢', AppLocale.en: 'Choose a pose'},
+    'canvasEmptyHint': {AppLocale.zhHans: '从下方衣柜或衣柜市场选衣，拖入画布自由搭配', AppLocale.zhHant: '從下方衣櫥或衣櫥市場選衣，拖入畫布自由搭配', AppLocale.en: 'Pick pieces below and drag them onto the canvas.'},
+    'canvasShuffle': {AppLocale.zhHans: '摇一摇盲盒', AppLocale.zhHant: '搖一搖盲盒', AppLocale.en: 'Shuffle'},
+    'canvasClear': {AppLocale.zhHans: '清空画布', AppLocale.zhHant: '清空畫布', AppLocale.en: 'Clear'},
+    'canvasGenerate': {AppLocale.zhHans: 'AI 真人上身 & 生成 5s 视频', AppLocale.zhHant: 'AI 真人上身 & 生成 5s 影片', AppLocale.en: 'AI try-on & 5s video'},
+
+    // ---------- v1.1 数字分身双槽位 ----------
+    'avatarFullbodySlot': {AppLocale.zhHans: '全身照', AppLocale.zhHant: '全身照', AppLocale.en: 'Full-body photo'},
+    'avatarPortraitSlot': {AppLocale.zhHans: '正面大头照', AppLocale.zhHant: '正面大頭照', AppLocale.en: 'Front headshot'},
+    'avatarFullbodyHint': {AppLocale.zhHans: '正面自然站立全身照', AppLocale.zhHant: '正面自然站立全身照', AppLocale.en: 'Stand naturally, front facing'},
+    'avatarPortraitHint': {AppLocale.zhHans: '光线均匀、无遮挡的清晰正脸', AppLocale.zhHant: '光線均勻、無遮擋的清晰正臉', AppLocale.en: 'Even light, unobstructed face'},
+    'avatarWearTip': {
+      AppLocale.zhHans: '拍摄建议：全身照请尽量穿着贴身/修身衣物（避免宽松厚重外套或长裙），否则会影响 AI 对身材比例的还原及后续换装贴合效果。',
+      AppLocale.zhHant: '拍攝建議：全身照請盡量穿著貼身/修身衣物（避免寬鬆厚重外套或長裙），否則會影響 AI 對身材比例的還原及後續換裝貼合效果。',
+      AppLocale.en: 'Tip: wear fitted clothing for the full-body shot (avoid loose coats or long skirts), otherwise AI body proportion and try-on fit will be affected.',
+    },
   };
 }
 

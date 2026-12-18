@@ -21,7 +21,7 @@ class AvatarSetupPage extends ConsumerStatefulWidget {
 
 class _AvatarSetupPageState extends ConsumerState<AvatarSetupPage> {
   final _picker = ImagePicker();
-  final List<File?> _files = [null, null, null];
+  final List<File?> _files = [null, null];
   bool _busy = false;
   double _progress = 0;
   Map<String, dynamic>? _avatar;
@@ -35,8 +35,9 @@ class _AvatarSetupPageState extends ConsumerState<AvatarSetupPage> {
 
   Future<void> _create() async {
     final s = context.s;
-    final files = _files.whereType<File>().toList();
-    if (files.isEmpty) {
+    final fullbody = _files[0];
+    final portrait = _files[1];
+    if (fullbody == null || portrait == null) {
       _toast(s.t('upload'));
       return;
     }
@@ -46,8 +47,9 @@ class _AvatarSetupPageState extends ConsumerState<AvatarSetupPage> {
       _error = null;
     });
     try {
-      final result = await ref.read(apiProvider).uploadAvatar(
-            files: files,
+      final result = await ref.read(apiProvider).uploadAvatarPair(
+            fullbody: fullbody,
+            portrait: portrait,
             userId: ref.read(authProvider).userId,
           );
       final avatarId = strOf(result['id']);
@@ -99,7 +101,8 @@ class _AvatarSetupPageState extends ConsumerState<AvatarSetupPage> {
     final s = context.s;
     final avatar = _avatar;
     final ready = avatar != null && ['succeeded', 'ready'].contains(strOf(avatar['status']));
-    final labels = [s.t('front'), s.t('side'), s.t('back')];
+    final labels = [s.t('avatarFullbodySlot'), s.t('avatarPortraitSlot')];
+    final hints = [s.t('avatarFullbodyHint'), s.t('avatarPortraitHint')];
 
     return Scaffold(
       backgroundColor: v.bg,
@@ -114,11 +117,27 @@ class _AvatarSetupPageState extends ConsumerState<AvatarSetupPage> {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: v.glass,
+                      color: v.accentSoft,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: v.line),
+                      border: Border.all(color: v.accentBorder),
                     ),
-                    child: Text(s.t('avatarTips'), style: context.txt.bodySmall?.copyWith(height: 1.7, fontSize: 11)),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.info_outline_rounded, size: 16, color: v.accent),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            s.t('avatarWearTip'),
+                            style: context.txt.bodySmall?.copyWith(
+                              height: 1.7,
+                              fontSize: 11,
+                              color: v.textSoft,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 18),
                   if (ready)
@@ -166,11 +185,11 @@ class _AvatarSetupPageState extends ConsumerState<AvatarSetupPage> {
                     )
                   else ...[
                     Row(
-                      children: List.generate(3, (index) {
+                      children: List.generate(2, (index) {
                         final file = _files[index];
                         return Expanded(
                           child: Padding(
-                            padding: EdgeInsets.only(right: index == 2 ? 0 : 10),
+                            padding: EdgeInsets.only(right: index == 1 ? 0 : 10),
                             child: GestureDetector(
                               onTap: _busy ? null : () => _pick(index),
                               child: AspectRatio(
@@ -189,6 +208,16 @@ class _AvatarSetupPageState extends ConsumerState<AvatarSetupPage> {
                                             Icon(Icons.add_a_photo_outlined, size: 20, color: v.muted),
                                             const SizedBox(height: 7),
                                             Text(labels[index], style: TextStyle(fontSize: 10, color: v.muted)),
+                                            const SizedBox(height: 3),
+                                            Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                                              child: Text(
+                                                hints[index],
+                                                textAlign: TextAlign.center,
+                                                maxLines: 2,
+                                                style: TextStyle(fontSize: 8, color: v.muted),
+                                              ),
+                                            ),
                                           ],
                                         )
                                       : Stack(

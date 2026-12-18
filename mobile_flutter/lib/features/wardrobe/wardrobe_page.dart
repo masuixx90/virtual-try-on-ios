@@ -25,11 +25,17 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
   static bool _clipboardHandled = false;
   Timer? _poll;
   final _picker = ImagePicker();
+  String _tab = 'mine';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final query = GoRouterState.of(context).uri.queryParameters['tab'];
+      if (query == 'market' && _tab != 'market') {
+        setState(() => _tab = 'market');
+        ref.read(marketProvider.notifier).load();
+      }
       final auth = ref.read(authProvider);
       ref.read(wardrobeProvider.notifier).load(auth.userId);
       _checkClipboard();
@@ -334,6 +340,43 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
+  /// 单品长按操作：分享到衣柜市场 / 删除。
+  Future<void> _itemActions(Map<String, dynamic> item) async {
+    final s = context.s;
+    await showVestiaSheet<void>(
+      context,
+      VestiaSheet(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(Icons.storefront_outlined, size: 20, color: context.v.accent),
+              title: Text(s.t('shareToMarket'), style: context.txt.bodyMedium?.copyWith(color: context.v.text)),
+              onTap: () async {
+                Navigator.pop(context);
+                final data = await ref.read(wardrobeProvider.notifier).share(strOf(item['id']));
+                if (data == null) {
+                  _toast(s.t('operationFailed'));
+                } else {
+                  _toast(s.t('shareSubmitted'));
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded, size: 20, color: Color(0xFFC2605F)),
+              title: Text(s.t('delete'), style: context.txt.bodyMedium?.copyWith(color: const Color(0xFFC2605F))),
+              onTap: () async {
+                Navigator.pop(context);
+                await _confirmDelete(item);
+              },
+            ),
+            const SizedBox(height: 6),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _confirmDelete(Map<String, dynamic> item) async {
     final id = strOf(item['id']);
     final ok = await showDialog<bool>(
@@ -375,18 +418,22 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
 
     return Scaffold(
       backgroundColor: v.bg,
-      floatingActionButton: FloatingActionButton(
-        onPressed: _openAddSheet,
-        backgroundColor: v.accent,
-        foregroundColor: v.onAccent,
-        elevation: 0,
-        child: const Icon(Icons.add_rounded, size: 24),
-      ),
+      floatingActionButton: _tab == 'mine'
+          ? FloatingActionButton(
+              onPressed: _openAddSheet,
+              backgroundColor: v.accent,
+              foregroundColor: v.onAccent,
+              elevation: 0,
+              child: const Icon(Icons.add_rounded, size: 24),
+            )
+          : null,
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
           color: v.accent,
-          onRefresh: () => ref.read(wardrobeProvider.notifier).load(auth.userId),
+          onRefresh: () => _tab == 'mine'
+              ? ref.read(wardrobeProvider.notifier).load(auth.userId)
+              : ref.read(marketProvider.notifier).load(),
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
@@ -413,6 +460,26 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
                   ),
                 ),
               ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                  child: SegmentedTabs(
+                    tabs: [
+                      (key: 'mine', label: s.t('marketTabMine')),
+                      (key: 'market', label: s.t('marketTabMarket')),
+                    ],
+                    value: _tab,
+                    padding: EdgeInsets.zero,
+                    onChanged: (value) {
+                      setState(() => _tab = value);
+                      if (value == 'market') ref.read(marketProvider.notifier).load();
+                    },
+                  ),
+                ),
+              ),
+              if (_tab == 'market')
+                ..._marketSlivers(s)
+              else ...[
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.only(top: 14),
@@ -489,8 +556,164 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- 衣柜市场
+
+  List<Widget> _marketSlivers(AppStrings s) {
+    final v = context.v;
+    final market = ref.watch(marketProvider);
+    final items = market.items;
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          child: TextField(
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: s.t('marketSearch'),
+              prefixIcon: Icon(Icons.search_rounded, size: 18, color: v.muted),
+            ),
+            onSubmitted: (value) => ref.read(marketProvider.notifier).load(keyword: value.trim()),
+          ),
+        ),
+      ),
+      if (market.loading && items.isEmpty)
+        const SliverFillRemaining(hasScrollBody: false, child: LoadingView())
+      else if (items.isEmpty)
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: EmptyState(
+            icon: Icons.storefront_outlined,
+            message: s.t('marketEmpty'),
+            action: VestiaGhostButton(
+              label: s.t('retry'),
+              onTap: () => ref.read(marketProvider.notifier).load(),
+              expand: false,
+            ),
+          ),
+        )
+      else
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 90),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 0.66,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) => _marketCard(items[index]),
+              childCount: items.length,
+            ),
+          ),
+        ),
+    ];
+  }
+
+  Widget _marketCard(Map<String, dynamic> item) {
+    final v = context.v;
+    final s = context.s;
+    final collected = boolOf(item['in_wardrobe']);
+    final marketId = strOf(item['id']);
+    return GestureDetector(
+      onTap: () async {
+        final data = await ref.read(marketProvider.notifier).collect(marketId);
+        if (data == null) {
+          _toast(s.t('operationFailed'));
+          return;
+        }
+        final garmentId = strOf(data['garment_id']);
+        ref.read(fittingSeedProvider.notifier).update((value) => {...value, garmentId});
+        ref.read(wardrobeProvider.notifier).load(ref.read(authProvider).userId, silent: true);
+        if (mounted) context.go('/fitting');
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          color: v.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: v.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Container(
+                    color: v.canvas,
+                    child: RemoteImage(
+                      strOf(item['thumb_url'], strOf(item['cutout_url'], strOf(item['studio_url']))),
+                      fit: BoxFit.contain,
+                      placeholder: Icon(Icons.checkroom_outlined, size: 22, color: v.muted),
+                    ),
+                  ),
+                  Positioned(
+                    left: 6,
+                    top: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: v.bg.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        strOf(item['source_type']) == 'official' ? s.t('marketOfficial') : s.t('marketUserShared'),
+                        style: TextStyle(fontSize: 8, color: v.textSoft),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 7, 8, 9),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    strOf(item['name'], 'Item'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, color: v.text, fontWeight: FontWeight.w500),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'L${intOf(item['wear_layer'])} ${strOf(item['category'])}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 9, color: v.muted),
+                  ),
+                  const SizedBox(height: 5),
+                  Container(
+                    height: 22,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: collected ? v.glass : v.accentSoft,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: collected ? v.line : v.accentBorder),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        collected ? s.t('marketInWardrobe') : '+ ${s.t('collectToWardrobe')}',
+                        style: TextStyle(fontSize: 8.5, color: collected ? v.muted : v.accent),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -508,7 +731,7 @@ class _WardrobePageState extends ConsumerState<WardrobePage> {
               ref.read(fittingSeedProvider.notifier).update((value) => {...value, strOf(item['id'])});
               context.go('/fitting');
             },
-      onLongPress: processing ? null : () => _confirmDelete(item),
+      onLongPress: processing ? null : () => _itemActions(item),
       child: Container(
         decoration: BoxDecoration(
           color: v.surface,

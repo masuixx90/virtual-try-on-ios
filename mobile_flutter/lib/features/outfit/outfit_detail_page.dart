@@ -33,25 +33,37 @@ class _OutfitDetailPageState extends ConsumerState<OutfitDetailPage> {
   Future<void> _load() async {
     try {
       final api = ref.read(apiProvider);
-      final userId = ref.read(authProvider).userId;
-      final avatars = await api.avatars(userId);
-      final lists = await Future.wait(
-        avatars.map((avatar) => api.outfits(avatarId: strOf(avatar['id']))),
-      );
-      final outfits = lists.expand((e) => e).toList();
-      final outfit = outfits.where((e) => strOf(e['id']) == widget.outfitId).toList();
-      final ids = outfit.isEmpty ? <String>[] : listOfStrings(outfit.first['garment_ids']);
-      final wardrobe = await api.garments(userId);
+      final data = await api.lookDetail(widget.outfitId);
+      final garments = listOfMaps(data['garments']);
       setState(() {
-        _outfit = outfit.isEmpty ? null : outfit.first;
-        _garments = wardrobe.where((item) => ids.contains(strOf(item['id']))).toList();
+        _outfit = data;
+        _garments = garments.isNotEmpty ? garments : listOfMaps(data['outfit_items']);
         _loading = false;
       });
     } catch (error) {
-      setState(() {
-        _error = ApiClient.toException(error).message;
-        _loading = false;
-      });
+      // 详情接口异常时退回本地穿搭列表查询，避免整页不可用。
+      try {
+        final api = ref.read(apiProvider);
+        final userId = ref.read(authProvider).userId;
+        final avatars = await api.avatars(userId);
+        final lists = await Future.wait(
+          avatars.map((avatar) => api.outfits(avatarId: strOf(avatar['id']))),
+        );
+        final outfits = lists.expand((e) => e).toList();
+        final matched = outfits.where((e) => strOf(e['id']) == widget.outfitId).toList();
+        final ids = matched.isEmpty ? <String>[] : listOfStrings(matched.first['garment_ids']);
+        final wardrobe = await api.garments(userId);
+        setState(() {
+          _outfit = matched.isEmpty ? null : matched.first;
+          _garments = wardrobe.where((item) => ids.contains(strOf(item['id']))).toList();
+          _loading = false;
+        });
+      } catch (inner) {
+        setState(() {
+          _error = ApiClient.toException(inner).message;
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -152,53 +164,85 @@ class _OutfitDetailPageState extends ConsumerState<OutfitDetailPage> {
                                   ],
                                 ),
                                 const SizedBox(height: 22),
-                                Text(s.t('items'), style: context.txt.titleMedium?.copyWith(fontSize: 14)),
+                                Row(
+                                  children: [
+                                    Text(
+                                      '${s.t('outfitGarments')}（${_garments.length} ${s.t('items')}）',
+                                      style: context.txt.titleMedium?.copyWith(fontSize: 14),
+                                    ),
+                                  ],
+                                ),
                                 const SizedBox(height: 10),
                                 if (_garments.isEmpty)
                                   Text('—', style: context.txt.bodySmall)
                                 else
-                                  ..._garments.map((item) {
-                                    return Container(
-                                      margin: const EdgeInsets.only(bottom: 8),
-                                      padding: const EdgeInsets.all(10),
-                                      decoration: BoxDecoration(
-                                        color: v.glass,
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(color: v.line),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Container(
-                                            width: 46,
-                                            height: 56,
-                                            decoration: BoxDecoration(
-                                              color: v.canvas,
-                                              borderRadius: BorderRadius.circular(9),
-                                            ),
-                                            clipBehavior: Clip.antiAlias,
-                                            child: RemoteImage(
-                                              strOf(item['thumb_url'], strOf(item['cutout_url'], strOf(item['studio_url'], strOf(item['raw_url'])))),
-                                              fit: BoxFit.contain,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 11),
-                                          Expanded(
+                                  Container(
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: v.glass,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(color: v.line),
+                                    ),
+                                    child: SizedBox(
+                                      height: 148,
+                                      child: ListView.separated(
+                                        scrollDirection: Axis.horizontal,
+                                        itemCount: _garments.length,
+                                        separatorBuilder: (_, _) => const SizedBox(width: 10),
+                                        itemBuilder: (context, index) {
+                                          final item = _garments[index];
+                                          final layer = intOf(item['wear_layer'], intOf(item['layer']));
+                                          return SizedBox(
+                                            width: 92,
                                             child: Column(
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
-                                                Text(strOf(item['name'], 'Item'), style: context.txt.titleMedium?.copyWith(fontSize: 12)),
-                                                const SizedBox(height: 4),
+                                                Expanded(
+                                                  child: Container(
+                                                    width: 92,
+                                                    decoration: BoxDecoration(
+                                                      color: v.canvas,
+                                                      borderRadius: BorderRadius.circular(10),
+                                                    ),
+                                                    clipBehavior: Clip.antiAlias,
+                                                    child: RemoteImage(
+                                                      strOf(
+                                                        item['thumb_url'],
+                                                        strOf(
+                                                          item['cutout_url'],
+                                                          strOf(item['studio_url'], strOf(item['raw_url'])),
+                                                        ),
+                                                      ),
+                                                      decodeWidth: 220,
+                                                      fit: BoxFit.contain,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 6),
                                                 Text(
-                                                  '${strOf(item['category'], '—')} · L${intOf(item['layer'])}',
-                                                  style: context.txt.bodySmall?.copyWith(fontSize: 9.5),
+                                                  strOf(item['name'], 'Item'),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: context.txt.bodySmall?.copyWith(
+                                                    fontSize: 10,
+                                                    color: v.text,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  'L$layer ${strOf(item['category'], '')}',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: context.txt.bodySmall?.copyWith(fontSize: 9),
                                                 ),
                                               ],
                                             ),
-                                          ),
-                                        ],
+                                          );
+                                        },
                                       ),
-                                    );
-                                  }),
+                                    ),
+                                  ),
                               ],
                             ),
             ),

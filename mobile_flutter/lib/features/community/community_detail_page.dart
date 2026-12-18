@@ -194,12 +194,132 @@ class _CommunityDetailPageState extends ConsumerState<CommunityDetailPage> {
                     ),
                   ),
                 ],
+                ..._garmentSection(post),
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  /// 「本套穿搭单品」清单：市场单品支持一键收入衣柜 / 试穿同款。
+  List<Widget> _garmentSection(Map<String, dynamic> post) {
+    final v = context.v;
+    final s = context.s;
+    final garments = listOfMaps(post['garments']).isNotEmpty
+        ? listOfMaps(post['garments'])
+        : listOfMaps(post['outfit_items']);
+    if (garments.isEmpty) return const [];
+    return [
+      const SizedBox(height: 22),
+      Text(
+        '${s.t('outfitGarments')}（${garments.length} ${s.t('items')}）',
+        style: context.txt.titleMedium?.copyWith(fontSize: 14),
+      ),
+      const SizedBox(height: 10),
+      SizedBox(
+        height: 196,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: garments.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            final item = garments[index];
+            final marketId = strOf(item['market_item_id']);
+            final layer = intOf(item['wear_layer'], intOf(item['layer']));
+            return Container(
+              width: 116,
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: v.glass,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: v.line),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: v.canvas,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: RemoteImage(
+                        strOf(
+                          item['thumb_url'],
+                          strOf(item['cutout_url'], strOf(item['studio_url'], strOf(item['raw_url']))),
+                        ),
+                        decodeWidth: 260,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    strOf(item['name'], 'Item'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.txt.bodySmall?.copyWith(
+                      fontSize: 10,
+                      color: v.text,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'L$layer ${strOf(item['category'], '')}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.txt.bodySmall?.copyWith(fontSize: 9),
+                  ),
+                  if (marketId.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    GestureDetector(
+                      onTap: () => _collectAndTry(marketId),
+                      child: Container(
+                        height: 26,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: v.accentSoft,
+                          borderRadius: BorderRadius.circular(7),
+                          border: Border.all(color: v.accentBorder),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '+ ${s.t('collectToWardrobe')} / ${s.t('trySameItem')}',
+                            style: TextStyle(fontSize: 9.5, color: v.accent),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    ];
+  }
+
+  Future<void> _collectAndTry(String marketId) async {
+    final s = context.s;
+    final data = await ref.read(marketProvider.notifier).collect(marketId);
+    if (data == null) {
+      _toast(s.t('operationFailed'));
+      return;
+    }
+    final garmentId = strOf(data['garment_id']);
+    _toast(boolOf(data['already_collected']) ? s.t('collected') : s.t('collected'));
+    if (garmentId.isNotEmpty) {
+      ref.read(fittingSeedProvider.notifier).state = {garmentId};
+      ref.read(wardrobeProvider.notifier).load(ref.read(authProvider).userId, silent: true);
+      if (mounted) context.go('/fitting');
+    }
   }
 
   Widget _bottomBar(Map<String, dynamic> post) {

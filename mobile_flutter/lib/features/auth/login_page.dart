@@ -32,6 +32,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     super.dispose();
   }
 
+  /// 登录成功后：资料未完善先去完善档案，已完善则播放品牌过渡动画再进首页。
+  void _afterLogin() {
+    final auth = ref.read(authProvider);
+    final completed = boolOf(auth.user?['profile_completed']);
+    context.go(completed ? '/welcome' : '/profile-onboarding');
+  }
+
   Future<void> _submitEmail(Map<String, String> versions) async {
     final s = context.s;
     if (!_agreed) {
@@ -51,7 +58,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             versions: versions,
             inviteCode: _invite.text.trim(),
           );
-      if (mounted) context.go('/home');
+      if (mounted) _afterLogin();
     } catch (error) {
       _toast(ApiClient.toException(error).message);
     } finally {
@@ -79,7 +86,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             email: _email.text.trim().isEmpty ? null : _email.text.trim(),
             inviteCode: _invite.text.trim(),
           );
-      if (mounted) context.go('/home');
+      if (mounted) _afterLogin();
     } catch (error) {
       _toast(ApiClient.toException(error).message);
     } finally {

@@ -308,6 +308,107 @@ final legalDocumentsProvider = FutureProvider.family<Map<String, dynamic>, Strin
   (ref, type) => ref.watch(apiProvider).legalDocuments(type: type),
 );
 
+/// 首页天气 + 推荐穿搭（当前后端返回结构化占位数据，后续零前端改动接入真实数据）。
+final weatherProvider = FutureProvider<Map<String, dynamic>>(
+  (ref) => ref.watch(apiProvider).homeWeather(),
+);
+
+// ---------------------------------------------------------------- 衣柜市场
+
+class MarketState {
+  const MarketState({
+    this.loading = false,
+    this.items = const [],
+    this.error,
+    this.keyword = '',
+    this.category = 'all',
+    this.sourceType = 'all',
+    this.hasMore = true,
+  });
+
+  final bool loading;
+  final List<Map<String, dynamic>> items;
+  final String? error;
+  final String keyword;
+  final String category;
+  final String sourceType;
+  final bool hasMore;
+
+  MarketState copyWith({
+    bool? loading,
+    List<Map<String, dynamic>>? items,
+    String? error,
+    String? keyword,
+    String? category,
+    String? sourceType,
+    bool? hasMore,
+    bool clearError = false,
+  }) =>
+      MarketState(
+        loading: loading ?? this.loading,
+        items: items ?? this.items,
+        error: clearError ? null : (error ?? this.error),
+        keyword: keyword ?? this.keyword,
+        category: category ?? this.category,
+        sourceType: sourceType ?? this.sourceType,
+        hasMore: hasMore ?? this.hasMore,
+      );
+}
+
+class MarketController extends StateNotifier<MarketState> {
+  MarketController(this._api) : super(const MarketState());
+  final ApiService _api;
+
+  Future<void> load({bool refresh = true, String? keyword, String? category, String? sourceType}) async {
+    final nextKeyword = keyword ?? state.keyword;
+    final nextCategory = category ?? state.category;
+    final nextSource = sourceType ?? state.sourceType;
+    state = state.copyWith(
+      loading: true,
+      keyword: nextKeyword,
+      category: nextCategory,
+      sourceType: nextSource,
+      clearError: true,
+    );
+    try {
+      final data = await _api.marketGarments(
+        keyword: nextKeyword.isEmpty ? null : nextKeyword,
+        category: nextCategory == 'all' ? null : nextCategory,
+        sourceType: nextSource == 'all' ? null : nextSource,
+        pageSize: 30,
+      );
+      final items = listOfMaps(data['items']);
+      state = state.copyWith(loading: false, items: items, hasMore: items.length >= 20);
+    } catch (error) {
+      state = state.copyWith(loading: false, error: ApiClient.toException(error).message);
+    }
+  }
+
+  Future<Map<String, dynamic>?> collect(String marketId) async {
+    try {
+      final data = await _api.collectMarketGarment(marketId);
+      state = state.copyWith(
+        items: state.items.map((item) {
+          if (strOf(item['id']) != marketId) return item;
+          return {
+            ...item,
+            'in_wardrobe': true,
+            'collected_garment_id': data['garment_id'],
+          };
+        }).toList(),
+      );
+      return data;
+    } catch (error) {
+      state = state.copyWith(error: ApiClient.toException(error).message);
+      return null;
+    }
+  }
+}
+
+final marketProvider = StateNotifierProvider<MarketController, MarketState>(
+  (ref) => MarketController(ref.watch(apiProvider)),
+);
+
 // ---------------------------------------------------------------- 衣柜
 
 class WardrobeState {
@@ -394,6 +495,15 @@ class WardrobeController extends StateNotifier<WardrobeState> {
       state = state.copyWith(items: state.items.where((e) => strOf(e['id']) != garmentId).toList());
     } catch (error) {
       state = state.copyWith(error: ApiClient.toException(error).message);
+    }
+  }
+
+  Future<Map<String, dynamic>?> share(String garmentId) async {
+    try {
+      return await _api.shareGarmentToMarket(garmentId);
+    } catch (error) {
+      state = state.copyWith(error: ApiClient.toException(error).message);
+      return null;
     }
   }
 

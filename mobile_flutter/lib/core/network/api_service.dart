@@ -50,6 +50,41 @@ class ApiService {
 
   Future<Map<String, dynamic>> me() => _client.getMap('/v1/auth/me');
 
+  Future<Map<String, dynamic>> updateProfile({required String username, String? email}) =>
+      _client.putMap('/v1/auth/profile', data: {
+        'username': username,
+        'email': ?email,
+      });
+
+  Future<Map<String, dynamic>> homeWeather() =>
+      _client.getMap('/v1/home/weather-recommendation');
+
+  Future<Map<String, dynamic>> lookDetail(String lookId) =>
+      _client.getMap('/v1/tryon/looks/$lookId');
+
+  Future<Map<String, dynamic>> marketGarments({
+    String? category,
+    String? sourceType,
+    String? keyword,
+    String sort = 'hot',
+    int page = 1,
+    int pageSize = 20,
+  }) =>
+      _client.getMap('/v1/market/garments', query: {
+        'category': ?category,
+        'source_type': ?sourceType,
+        'keyword': ?keyword,
+        'sort': sort,
+        'page': page,
+        'page_size': pageSize,
+      });
+
+  Future<Map<String, dynamic>> shareGarmentToMarket(String garmentId) =>
+      _client.postMap('/v1/market/garments/share', data: {'garment_id': garmentId});
+
+  Future<Map<String, dynamic>> collectMarketGarment(String marketId) =>
+      _client.postMap('/v1/market/garments/$marketId/collect');
+
   Future<Map<String, dynamic>> updateMe(Map<String, dynamic> data) =>
       _client.patchMap('/v1/auth/me', data: data);
 
@@ -66,6 +101,21 @@ class ApiService {
     required String userId,
   }) =>
       _client.uploadMany('/v1/avatars/upload', files: files, query: {'user_id': userId});
+
+  /// v1.1 双槽位建档：1 张全身照 + 1 张正面大头照。
+  Future<Map<String, dynamic>> uploadAvatarPair({
+    required File fullbody,
+    required File portrait,
+    required String userId,
+  }) =>
+      _client.uploadDual(
+        '/v1/avatars/upload',
+        first: fullbody,
+        firstField: 'files',
+        second: portrait,
+        secondField: 'face',
+        query: {'user_id': userId},
+      );
 
   Future<void> deleteAvatar(String avatarId) => _client.deleteVoid('/v1/avatars/$avatarId');
 

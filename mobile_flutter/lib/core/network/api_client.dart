@@ -134,6 +134,15 @@ class ApiClient {
     }
   }
 
+  Future<Map<String, dynamic>> putMap(String path, {Object? data}) async {
+    try {
+      final res = await _dio.put<dynamic>(path, data: data);
+      return _asMap(res.data);
+    } catch (error) {
+      throw toException(error);
+    }
+  }
+
   Future<Map<String, dynamic>> deleteMap(String path) async {
     try {
       final res = await _dio.delete<dynamic>(path);
@@ -175,8 +184,7 @@ class ApiClient {
     required List<File> files,
     Map<String, dynamic> query = const {},
     String fieldName = 'files',
-  }) async {
-    try {
+  }) async {    try {
       final form = FormData();
       for (final file in files) {
         form.files.add(MapEntry(
@@ -184,6 +192,35 @@ class ApiClient {
           await MultipartFile.fromFile(file.path, filename: file.uri.pathSegments.last),
         ));
       }
+      final res = await _dio.post<dynamic>(path, data: form, queryParameters: query);
+      return _asMap(res.data);
+    } catch (error) {
+      throw toException(error);
+    }
+  }
+
+  /// 双文件上传：一次请求同时提交全身照与正面大头照。
+  Future<Map<String, dynamic>> uploadDual(
+    String path, {
+    required File first,
+    required String firstField,
+    required File second,
+    required String secondField,
+    Map<String, dynamic> fields = const {},
+    Map<String, dynamic> query = const {},
+  }) async {
+    try {
+      final form = FormData.fromMap({
+        ...fields,
+        firstField: await MultipartFile.fromFile(
+          first.path,
+          filename: first.uri.pathSegments.last,
+        ),
+        secondField: await MultipartFile.fromFile(
+          second.path,
+          filename: second.uri.pathSegments.last,
+        ),
+      });
       final res = await _dio.post<dynamic>(path, data: form, queryParameters: query);
       return _asMap(res.data);
     } catch (error) {

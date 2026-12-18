@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/json_utils.dart';
 import '../../state/providers.dart';
 
 class SplashPage extends ConsumerStatefulWidget {
@@ -28,7 +29,15 @@ class _SplashPageState extends ConsumerState<SplashPage> {
       if (auth.ready || _ticks > 15) {
         _timer?.cancel();
         if (!mounted) return;
-        context.go(auth.signedIn ? '/home' : '/login');
+        // 已登录：资料完善直接进首页；缺用户名/邮箱则先引导完善档案。
+        // 未登录：直接进入登录页。全程不出现空白转圈中间页。
+        if (!auth.signedIn) {
+          context.go('/login');
+        } else if (!boolOf(auth.user?['profile_completed'])) {
+          context.go('/profile-onboarding');
+        } else {
+          context.go('/home');
+        }
       }
     });
   }

@@ -7,6 +7,8 @@ import 'core/i18n/app_localizations.dart';
 import 'core/network/api_client.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/login_page.dart';
+import 'features/auth/brand_transition_page.dart';
+import 'features/auth/profile_onboarding_page.dart';
 import 'features/avatar/avatar_setup_page.dart';
 import 'features/community/community_detail_page.dart';
 import 'features/community/community_page.dart';
@@ -37,6 +39,8 @@ final router = GoRouter(
   routes: [
     GoRoute(path: '/splash', builder: (_, _) => const SplashPage()),
     GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
+    GoRoute(path: '/welcome', builder: (_, _) => const BrandTransitionPage()),
+    GoRoute(path: '/profile-onboarding', builder: (_, _) => const ProfileOnboardingPage()),
     GoRoute(
       path: '/legal/:type',
       builder: (_, state) => LegalPage(type: state.pathParameters['type'] ?? 'terms'),

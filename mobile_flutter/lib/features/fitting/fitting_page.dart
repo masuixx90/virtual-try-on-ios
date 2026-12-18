@@ -315,75 +315,128 @@ class _FittingPageState extends ConsumerState<FittingPage> {
 
   Future<void> _openCanvasPicker(List<Map<String, dynamic>> items) async {
     final s = context.s;
+    var tab = 'mine';
     await showVestiaSheet<void>(
       context,
-      VestiaSheet(
-        height: MediaQuery.of(context).size.height * 0.62,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(s.t('addToCanvas'), style: context.txt.titleLarge),
-            const SizedBox(height: 12),
-            Expanded(
-              child: items.isEmpty
-                  ? EmptyState(message: s.t('emptyWardrobe'))
-                  : GridView.builder(
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        mainAxisSpacing: 10,
-                        crossAxisSpacing: 10,
-                        childAspectRatio: 0.8,
-                      ),
-                      itemCount: items.length,
-                      itemBuilder: (context, index) {
-                        final item = items[index];
-                        final added = _canvasItems.any((e) => e.id == strOf(item['id']));
-                        return GestureDetector(
-                          onTap: () {
-                            Navigator.pop(context);
-                            _addCanvasItem(item);
-                          },
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: context.v.canvas,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: added ? context.v.accentBorder : context.v.line),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                RemoteImage(
-                                  strOf(item['cutout_url'], strOf(item['studio_url'], strOf(item['raw_url']))),
-                                  fit: BoxFit.contain,
-                                  placeholder: Container(color: context.v.canvas),
-                                ),
-                                if (added)
-                                  Positioned(
-                                    right: 6,
-                                    top: 6,
-                                    child: Icon(Icons.check_circle_rounded, size: 15, color: context.v.accent),
-                                  ),
-                                Positioned(
-                                  left: 6,
-                                  bottom: 6,
-                                  right: 6,
-                                  child: Text(
-                                    strOf(item['name'], strOf(item['category'], 'Item')),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontSize: 9, color: context.v.textSoft),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
+      StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final v = sheetContext.v;
+          final market = ref.watch(marketProvider);
+          final source = tab == 'mine' ? items : market.items;
+          return VestiaSheet(
+            height: MediaQuery.of(context).size.height * 0.66,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(s.t('addToCanvas'), style: context.txt.titleLarge),
+                    const Spacer(),
+                    SegmentedTabs(
+                      tabs: [
+                        (key: 'mine', label: s.t('marketTabMine')),
+                        (key: 'market', label: s.t('marketTabMarket')),
+                      ],
+                      value: tab,
+                      padding: EdgeInsets.zero,
+                      onChanged: (value) {
+                        setSheetState(() => tab = value);
+                        if (value == 'market') ref.read(marketProvider.notifier).load();
                       },
                     ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: market.loading && tab == 'market' && source.isEmpty
+                      ? const LoadingView()
+                      : source.isEmpty
+                          ? EmptyState(
+                              message: tab == 'mine' ? s.t('emptyWardrobe') : s.t('marketEmpty'),
+                            )
+                          : GridView.builder(
+                              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 3,
+                                mainAxisSpacing: 10,
+                                crossAxisSpacing: 10,
+                                childAspectRatio: 0.8,
+                              ),
+                              itemCount: source.length,
+                              itemBuilder: (context, index) {
+                                final item = source[index];
+                                final isMarket = tab == 'market';
+                                final id = isMarket
+                                    ? strOf(item['collected_garment_id'], strOf(item['id']))
+                                    : strOf(item['id']);
+                                final added = _canvasItems.any((e) => e.id == id);
+                                return GestureDetector(
+                                  onTap: () async {
+                                    if (!isMarket) {
+                                      Navigator.pop(context);
+                                      _addCanvasItem(item);
+                                      return;
+                                    }
+                                    final navigator = Navigator.of(sheetContext);
+                                    final data =
+                                        await ref.read(marketProvider.notifier).collect(strOf(item['id']));
+                                    if (data == null) return;
+                                    final garment = {
+                                      'id': strOf(data['garment_id']),
+                                      'name': item['name'],
+                                      'category': item['category'],
+                                      'cutout_url': item['cutout_url'],
+                                      'studio_url': item['studio_url'],
+                                      'layer': item['wear_layer'],
+                                    };
+                                    if (navigator.canPop()) navigator.pop();
+                                    _addCanvasItem(garment);
+                                    ref
+                                        .read(wardrobeProvider.notifier)
+                                        .load(ref.read(authProvider).userId, silent: true);
+                                  },
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: v.canvas,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: added ? v.accentBorder : v.line),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        RemoteImage(
+                                          strOf(item['cutout_url'], strOf(item['studio_url'], strOf(item['raw_url']))),
+                                          fit: BoxFit.contain,
+                                          placeholder: Container(color: v.canvas),
+                                        ),
+                                        if (added)
+                                          Positioned(
+                                            right: 6,
+                                            top: 6,
+                                            child: Icon(Icons.check_circle_rounded, size: 15, color: v.accent),
+                                          ),
+                                        Positioned(
+                                          left: 6,
+                                          bottom: 6,
+                                          right: 6,
+                                          child: Text(
+                                            strOf(item['name'], strOf(item['category'], 'Item')),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(fontSize: 9, color: v.textSoft),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -499,7 +552,7 @@ class _FittingPageState extends ConsumerState<FittingPage> {
     final avatarUrl = avatar == null ? '' : strOf(avatar['fullbody_url'], strOf(avatar['glb_url']));
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: v.bg,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -523,7 +576,7 @@ class _FittingPageState extends ConsumerState<FittingPage> {
           if (_busy)
             Positioned.fill(
               child: Container(
-                color: Colors.black.withValues(alpha: 0.45),
+                color: v.shadow.withValues(alpha: 0.35),
                 alignment: Alignment.center,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
@@ -561,6 +614,8 @@ class _FittingPageState extends ConsumerState<FittingPage> {
               stillCost,
               videoCost,
               avatar == null,
+              onChoosePose: () => _openPoseDrawer(poses, poseGroups, moods),
+              poseLabel: strOf(pose['name'], ''),
             ),
           ),
         ],
@@ -569,6 +624,7 @@ class _FittingPageState extends ConsumerState<FittingPage> {
   }
 
   Widget _topBar(BuildContext context, AuthState auth, AppStrings s) {
+    final v = context.v;
     return SafeArea(
       bottom: false,
       child: Padding(
@@ -581,8 +637,8 @@ class _FittingPageState extends ConsumerState<FittingPage> {
                 child: Container(
                   width: 34,
                   height: 34,
-                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), shape: BoxShape.circle),
-                  child: const Icon(Icons.arrow_back_ios_new_rounded, size: 15, color: Colors.white),
+                  decoration: BoxDecoration(color: v.glass, shape: BoxShape.circle, border: Border.all(color: v.line)),
+                  child: Icon(Icons.arrow_back_ios_new_rounded, size: 15, color: v.text),
                 ),
               )
             else
@@ -593,12 +649,12 @@ class _FittingPageState extends ConsumerState<FittingPage> {
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
-                color: Colors.black.withValues(alpha: 0.38),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                color: v.glass,
+                border: Border.all(color: v.line),
               ),
               child: Row(
                 children: [
-                  _modeChip(s.t('modeAI'), !_canvasMode, () {
+                  _modeChip(s.t('modeImmersive'), !_canvasMode, () {
                     setState(() => _canvasMode = false);
                     ref.read(fittingModeProvider.notifier).state = false;
                   }),
@@ -636,7 +692,7 @@ class _FittingPageState extends ConsumerState<FittingPage> {
           style: TextStyle(
             fontSize: 11,
             fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-            color: active ? v.onAccent : Colors.white.withValues(alpha: 0.75),
+            color: active ? v.onAccent : v.textSoft,
           ),
         ),
       ),
@@ -649,7 +705,7 @@ class _FittingPageState extends ConsumerState<FittingPage> {
       return NetworkVideo(_videoUrl!, showMuteButton: false);
     }
     if (_stillUrl != null) {
-      return RemoteImage(_stillUrl, placeholder: Container(color: Colors.black));
+      return RemoteImage(_stillUrl, placeholder: Container(color: v.canvas));
     }
     if (previewUrl.isNotEmpty) {
       return NetworkVideo(previewUrl, showMuteButton: false);
@@ -679,15 +735,15 @@ class _FittingPageState extends ConsumerState<FittingPage> {
       width: 58,
       padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.36),
+        color: v.glass,
         borderRadius: BorderRadius.circular(29),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        border: Border.all(color: v.line),
       ),
       child: Column(
         children: [
           Text(
             s.t('quickPoses'),
-            style: TextStyle(fontSize: 7.5, color: Colors.white.withValues(alpha: 0.6), letterSpacing: 0.6),
+            style: TextStyle(fontSize: 7.5, color: v.muted, letterSpacing: 0.6),
           ),
           const SizedBox(height: 6),
           ...quick.map((pose) {
@@ -704,15 +760,15 @@ class _FittingPageState extends ConsumerState<FittingPage> {
                 margin: const EdgeInsets.only(bottom: 7),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: active ? v.accent : Colors.white.withValues(alpha: 0.08),
-                  border: Border.all(color: active ? v.accent : Colors.white.withValues(alpha: 0.16)),
+                  color: active ? v.accent : v.glass,
+                  border: Border.all(color: active ? v.accent : v.line),
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   strOf(pose['glyph'], strOf(pose['name'], '·').characters.first),
                   style: TextStyle(
                     fontSize: 13,
-                    color: active ? v.onAccent : Colors.white,
+                    color: active ? v.onAccent : v.text,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -727,16 +783,16 @@ class _FittingPageState extends ConsumerState<FittingPage> {
               height: 42,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: 0.1),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                color: v.glass,
+                border: Border.all(color: v.line),
               ),
               alignment: Alignment.center,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.grid_view_rounded, size: 14, color: Colors.white),
+                  Icon(Icons.grid_view_rounded, size: 14, color: v.textSoft),
                   const SizedBox(height: 2),
-                  Text(s.t('allPoses'), style: const TextStyle(fontSize: 6.5, color: Colors.white)),
+                  Text(s.t('allPoses'), style: TextStyle(fontSize: 6.5, color: v.textSoft)),
                 ],
               ),
             ),
@@ -910,15 +966,17 @@ class _FittingPageState extends ConsumerState<FittingPage> {
     List<Map<String, dynamic>> moods,
     int stillCost,
     int videoCost,
-    bool noAvatar,
-  ) {
+    bool noAvatar, {
+    VoidCallback? onChoosePose,
+    String poseLabel = '',
+  }) {
     final v = context.v;
     final s = context.s;
     return Container(
       padding: EdgeInsets.fromLTRB(16, 12, 16, MediaQuery.of(context).padding.bottom + 12),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.72),
-        border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.10))),
+        color: v.sheet,
+        border: Border(top: BorderSide(color: v.line)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -929,12 +987,12 @@ class _FittingPageState extends ConsumerState<FittingPage> {
               children: [
                 Text(
                   '${_canvasItems.length} ${s.t('items')}',
-                  style: TextStyle(fontSize: 10.5, color: Colors.white.withValues(alpha: 0.7)),
+                  style: TextStyle(fontSize: 10.5, color: v.textSoft),
                 ),
                 const Spacer(),
-                _miniAction(Icons.shuffle_rounded, s.t('shakeHint'), _shuffleCanvas),
+                _miniAction(Icons.shuffle_rounded, s.t('canvasShuffle'), _shuffleCanvas),
                 const SizedBox(width: 10),
-                _miniAction(Icons.refresh_rounded, s.t('resetCanvas'), () => setState(_canvasItems.clear)),
+                _miniAction(Icons.refresh_rounded, s.t('canvasClear'), () => setState(_canvasItems.clear)),
                 const SizedBox(width: 10),
                 _miniAction(Icons.add_rounded, s.t('addToCanvas'), () => _openCanvasPicker(ready), accent: true),
               ],
@@ -942,14 +1000,47 @@ class _FittingPageState extends ConsumerState<FittingPage> {
           else
             Row(
               children: [
-                Text(s.t('selectGarments'), style: TextStyle(fontSize: 10.5, color: Colors.white.withValues(alpha: 0.7))),
+                Text(s.t('selectGarments'), style: TextStyle(fontSize: 10.5, color: v.textSoft)),
                 const Spacer(),
-                Text(s.t('layers'), style: TextStyle(fontSize: 9, color: Colors.white.withValues(alpha: 0.45))),
+                Text(s.t('layers'), style: TextStyle(fontSize: 9, color: v.muted)),
                 const SizedBox(width: 6),
-                Text('L0 · L1 · L2 · L3', style: TextStyle(fontSize: 9, color: Colors.white.withValues(alpha: 0.65))),
+                Text('L0 · L1 · L2 · L3', style: TextStyle(fontSize: 9, color: v.textSoft)),
               ],
             ),
           const SizedBox(height: 10),
+          if (_canvasMode) ...[
+            GestureDetector(
+              onTap: onChoosePose,
+              child: Container(
+                height: 34,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: v.glass,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: v.line),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.accessibility_new_rounded, size: 14, color: v.textSoft),
+                    const SizedBox(width: 7),
+                    Text(s.t('choosePose'), style: TextStyle(fontSize: 10.5, color: v.textSoft)),
+                    const Spacer(),
+                    Flexible(
+                      child: Text(
+                        poseLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10, color: v.accent),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(Icons.chevron_right_rounded, size: 14, color: v.muted),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           SizedBox(
             height: 66,
             child: ListView.separated(
@@ -964,10 +1055,10 @@ class _FittingPageState extends ConsumerState<FittingPage> {
                       width: 58,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-                        color: Colors.white.withValues(alpha: 0.05),
+                        border: Border.all(color: v.line),
+                        color: v.glass,
                       ),
-                      child: const Icon(Icons.add_rounded, size: 18, color: Colors.white70),
+                      child: Icon(Icons.add_rounded, size: 18, color: v.textSoft),
                     ),
                   );
                 }
@@ -1005,7 +1096,7 @@ class _FittingPageState extends ConsumerState<FittingPage> {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10),
                       color: v.canvas,
-                      border: Border.all(color: selected ? v.accent : Colors.white.withValues(alpha: 0.16), width: selected ? 1.4 : 1),
+                      border: Border.all(color: selected ? v.accent : v.line, width: selected ? 1.4 : 1),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: Stack(
@@ -1046,13 +1137,13 @@ class _FittingPageState extends ConsumerState<FittingPage> {
                     height: 28,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(8),
-                      color: active ? v.accentSoft : Colors.white.withValues(alpha: 0.06),
-                      border: Border.all(color: active ? v.accentBorder : Colors.white.withValues(alpha: 0.12)),
+                      color: active ? v.accentSoft : v.glass,
+                      border: Border.all(color: active ? v.accentBorder : v.line),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       strOf(mood['label'], '—'),
-                      style: TextStyle(fontSize: 10, color: active ? v.accent : Colors.white.withValues(alpha: 0.7)),
+                      style: TextStyle(fontSize: 10, color: active ? v.accent : v.textSoft),
                     ),
                   ),
                 ),
@@ -1065,13 +1156,18 @@ class _FittingPageState extends ConsumerState<FittingPage> {
               label: s.t('buildAvatar'),
               onTap: () => context.push('/avatar-setup'),
             )
+          else if (_canvasMode)
+            VestiaPrimaryButton(
+              label: '✨ ${s.t('canvasGenerate')}',
+              onTap: _busy ? null : () => _generate(video: true),
+            )
           else
             Row(
               children: [
                 Expanded(
                   flex: 3,
                   child: VestiaPrimaryButton(
-                    label: '${s.t('submitTryon')} · $stillCost',
+                    label: '${s.t('generateStill')} · $stillCost',
                     onTap: _busy ? null : () => _generate(video: false),
                   ),
                 ),
@@ -1079,7 +1175,7 @@ class _FittingPageState extends ConsumerState<FittingPage> {
                 Expanded(
                   flex: 2,
                   child: VestiaGhostButton(
-                    label: '5s · $videoCost',
+                    label: '${s.t('generateVideo')} · $videoCost',
                     icon: Icons.videocam_outlined,
                     onTap: _busy ? null : () => _generate(video: true),
                   ),
@@ -1100,17 +1196,17 @@ class _FittingPageState extends ConsumerState<FittingPage> {
         padding: const EdgeInsets.symmetric(horizontal: 9),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
-          color: accent ? v.accent : Colors.white.withValues(alpha: 0.08),
-          border: Border.all(color: accent ? Colors.transparent : Colors.white.withValues(alpha: 0.14)),
+          color: accent ? v.accent : v.glass,
+          border: Border.all(color: accent ? Colors.transparent : v.line),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 12, color: accent ? v.onAccent : Colors.white),
+            Icon(icon, size: 12, color: accent ? v.onAccent : v.text),
             const SizedBox(width: 4),
             Text(
               label,
-              style: TextStyle(fontSize: 9, color: accent ? v.onAccent : Colors.white.withValues(alpha: 0.8)),
+              style: TextStyle(fontSize: 9, color: accent ? v.onAccent : v.textSoft),
             ),
           ],
         ),
@@ -1129,12 +1225,9 @@ class _FittingPageState extends ConsumerState<FittingPage> {
             fit: StackFit.expand,
             children: [
               Positioned.fill(
-                child: avatarUrl.isEmpty
-                    ? CustomPaint(painter: _MannequinPainter(color: v.muted.withValues(alpha: 0.28)))
-                    : Opacity(
-                        opacity: 0.55,
-                        child: RemoteImage(avatarUrl, fit: BoxFit.contain),
-                      ),
+                child: CustomPaint(
+                  painter: _CanvasGridPainter(color: v.muted.withValues(alpha: 0.22)),
+                ),
               ),
               Positioned(
                 top: MediaQuery.of(context).padding.top + 66,
@@ -1205,35 +1298,22 @@ class _FittingPageState extends ConsumerState<FittingPage> {
   }
 }
 
-class _MannequinPainter extends CustomPainter {
-  _MannequinPainter({required this.color});
+/// 自由画布背景：仅极淡点阵参考线，彻底移除人形参考图。
+class _CanvasGridPainter extends CustomPainter {
+  _CanvasGridPainter({required this.color});
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round;
-    final cx = size.width / 2;
-    final top = size.height * 0.18;
-    final bottom = size.height * 0.78;
-    final headRadius = size.width * 0.052;
-    canvas.drawCircle(Offset(cx, top), headRadius, paint);
-    final shoulder = top + headRadius * 2.4;
-    final hip = top + (bottom - top) * 0.55;
-    final knee = top + (bottom - top) * 0.78;
-    canvas.drawLine(Offset(cx - size.width * 0.11, shoulder), Offset(cx + size.width * 0.11, shoulder), paint);
-    canvas.drawLine(Offset(cx - size.width * 0.11, shoulder), Offset(cx - size.width * 0.075, hip), paint);
-    canvas.drawLine(Offset(cx + size.width * 0.11, shoulder), Offset(cx + size.width * 0.075, hip), paint);
-    canvas.drawLine(Offset(cx - size.width * 0.075, hip), Offset(cx + size.width * 0.075, hip), paint);
-    canvas.drawLine(Offset(cx - size.width * 0.045, hip), Offset(cx - size.width * 0.035, knee), paint);
-    canvas.drawLine(Offset(cx + size.width * 0.045, hip), Offset(cx + size.width * 0.035, knee), paint);
-    canvas.drawLine(Offset(cx - size.width * 0.035, knee), Offset(cx - size.width * 0.03, bottom), paint);
-    canvas.drawLine(Offset(cx + size.width * 0.035, knee), Offset(cx + size.width * 0.03, bottom), paint);
+    final paint = Paint()..color = color;
+    const gap = 26.0;
+    for (var x = gap; x < size.width; x += gap) {
+      for (var y = gap; y < size.height; y += gap) {
+        canvas.drawCircle(Offset(x, y), 0.9, paint);
+      }
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _MannequinPainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(covariant _CanvasGridPainter oldDelegate) => oldDelegate.color != color;
 }
