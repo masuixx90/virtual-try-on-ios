@@ -12,7 +12,17 @@ jobs:
     steps:
       - run: echo linux-ok
 
-  mac:
+  mac14:
     runs-on: macos-14
     steps:
-      - run: echo mac-ok
+      - run: echo mac14-ok
+
+  mac15:
+    runs-on: macos-15
+    steps:
+      - run: echo mac15-ok
+
+  maclatest:
+    runs-on: macos-latest
+    steps:
+      - run: echo maclatest-ok
