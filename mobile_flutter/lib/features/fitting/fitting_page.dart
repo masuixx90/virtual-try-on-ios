@@ -1,0 +1,1239 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:sensors_plus/sensors_plus.dart';
+
+import '../../core/i18n/app_localizations.dart';
+import '../../core/network/api_client.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/json_utils.dart';
+import '../../shared/widgets.dart';
+import '../../state/providers.dart';
+
+class _CanvasItem {
+  _CanvasItem({
+    required this.id,
+    required this.name,
+    required this.url,
+    this.dx = 0.5,
+    this.dy = 0.5,
+    this.scale = 1,
+    this.rotation = 0,
+  });
+
+  double baseScale = 1;
+  double baseRotation = 0;
+
+  final String id;
+  final String name;
+  final String url;
+  double dx;
+  double dy;
+  double scale;
+  double rotation;
+  double opacity = 1;
+}
+
+class FittingPage extends ConsumerStatefulWidget {
+  const FittingPage({super.key, this.initialCanvas = false, this.standalone = false});
+  final bool initialCanvas;
+  final bool standalone;
+
+  @override
+  ConsumerState<FittingPage> createState() => _FittingPageState();
+}
+
+class _FittingPageState extends ConsumerState<FittingPage> {
+  late bool _canvasMode;
+  final Set<String> _selected = {};
+  final List<_CanvasItem> _canvasItems = [];
+  String _poseId = '';
+  String _moodKey = '';
+  bool _busy = false;
+  String? _progressLabel;
+  String? _stillUrl;
+  String? _videoUrl;
+  String _outfitId = '';
+
+  StreamSubscription<AccelerometerEvent>? _accelerometer;
+  DateTime _lastShake = DateTime.fromMillisecondsSinceEpoch(0);
+
+  @override
+  void initState() {
+    super.initState();
+    _canvasMode = widget.initialCanvas || ref.read(fittingModeProvider);
+    final seed = ref.read(fittingSeedProvider);
+    _selected.addAll(seed);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final auth = ref.read(authProvider);
+      ref.read(wardrobeProvider.notifier).load(auth.userId);
+      _listenShake();
+    });
+  }
+
+  @override
+  void dispose() {
+    _accelerometer?.cancel();
+    super.dispose();
+  }
+
+  void _listenShake() {
+    try {
+      _accelerometer = accelerometerEventStream(
+        samplingPeriod: SensorInterval.normalInterval,
+      ).listen(
+        (event) {
+          final magnitude = math.sqrt(event.x * event.x + event.y * event.y + event.z * event.z);
+          final now = DateTime.now();
+          if (magnitude > 23 && now.difference(_lastShake) > const Duration(milliseconds: 1400)) {
+            _lastShake = now;
+            _shuffleCanvas();
+          }
+        },
+        onError: (_) {},
+      );
+    } catch (_) {
+      // Windows 桌面或无传感器设备静默降级，仍可用按钮摇一摇
+    }
+  }
+
+  void _shuffleCanvas() {
+    if (_canvasItems.isEmpty) return;
+    final random = math.Random();
+    setState(() {
+      for (final item in _canvasItems) {
+        item
+          ..dx = 0.3 + random.nextDouble() * 0.4
+          ..dy = 0.22 + random.nextDouble() * 0.5
+          ..scale = 0.65 + random.nextDouble() * 0.6
+          ..rotation = (random.nextDouble() - 0.5) * 0.5
+          ..opacity = 0.88 + random.nextDouble() * 0.12;
+      }
+      _canvasItems.shuffle();
+    });
+    _toast(context.s.t('shakeHint'));
+  }
+
+  void _toast(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Map<String, dynamic> _poseById(List<Map<String, dynamic>> poses) {
+    if (poses.isEmpty) return <String, dynamic>{};
+    if (_poseId.isNotEmpty) {
+      for (final pose in poses) {
+        if (strOf(pose['id']) == _poseId) return pose;
+      }
+    }
+    for (final pose in poses) {
+      if (boolOf(pose['featured_in_quick_bar'])) return pose;
+    }
+    return poses.first;
+  }
+
+  int _tierRank(String tier) => switch (tier.toLowerCase()) {
+        'pro' => 2,
+        'plus' => 1,
+        _ => 0,
+      };
+
+  Future<void> _generate({required bool video}) async {
+    final s = context.s;
+    final auth = ref.read(authProvider);
+    final boot = ref.read(bootstrapProvider).valueOrNull ?? const {};
+    final posesPayload = mapOf(boot['poses_payload']);
+    final poses = listOfMaps(posesPayload['poses']);
+    final pose = _poseById(poses);
+    final mood = _moodKey.isEmpty ? strOf((listOfMaps(posesPayload['moods']).firstOrNull ?? {})['key']) : _moodKey;
+
+    final items = _canvasMode
+        ? _canvasItems.map((e) => e.id).toList()
+        : _selected.toList();
+
+    if (auth.userId.isEmpty) {
+      context.go('/login');
+      return;
+    }
+    if (items.isEmpty) {
+      _toast(s.t('noGarmentSelected'));
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _progressLabel = s.t('generating');
+      _stillUrl = null;
+      _videoUrl = null;
+    });
+    try {
+      final avatarList = ref.read(avatarsProvider).valueOrNull ?? const [];
+      if (avatarList.isEmpty) {
+        setState(() => _busy = false);
+        context.push('/avatar-setup');
+        return;
+      }
+      final avatarId = strOf(avatarList.first['id']);
+      final result = await ref.read(apiProvider).tryon(
+            avatarId: avatarId,
+            garmentIds: items,
+            pose: strOf(pose['pose_key'], strOf(pose['id'], 'pose_idle_sway')),
+            mood: mood,
+          );
+      _outfitId = strOf(result['outfit_id']);
+      var still = strOf(result['still_url']);
+      final jobId = strOf(result['job_id']);
+      if (still.isEmpty && jobId.isNotEmpty) {
+        still = await _pollJob(jobId, const ['still_url', 'render_url']) ?? '';
+      }
+      if (!mounted) return;
+      setState(() {
+        _stillUrl = still.isEmpty ? null : still;
+        _progressLabel = null;
+      });
+      if (video) {
+        if (_outfitId.isEmpty) throw ApiException(s.t('operationFailed'));
+        final videoResult = await ref.read(apiProvider).createVideo(
+              outfitId: _outfitId,
+              poseId: strOf(pose['id'], strOf(pose['pose_key'])),
+              mood: mood,
+            );
+        var url = strOf(videoResult['video_url']);
+        final vJob = strOf(videoResult['job_id']);
+        if (url.isEmpty && vJob.isNotEmpty) {
+          url = await _pollJob(vJob, const ['video_url']) ?? '';
+        }
+        if (!mounted) return;
+        setState(() {
+          _videoUrl = url.isEmpty ? null : url;
+          _progressLabel = null;
+        });
+      }
+      if (mounted) _showResultSheet();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _progressLabel = null;
+      });
+      _toast(ApiClient.toException(error).message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<String?> _pollJob(String jobId, List<String> keys) async {
+    final failedText = context.s.t('operationFailed');
+    final generatingText = context.s.t('generating');
+    for (var index = 0; index < 120; index++) {
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      final job = await ref.read(apiProvider).job(jobId);
+      final status = strOf(job['status']);
+      final progress = intOf(job['progress']);
+      if (mounted) {
+        setState(() => _progressLabel = '$generatingText $progress%');
+      }
+      if (status == 'succeeded') {
+        final result = mapOf(job['result']);
+        for (final key in keys) {
+          final value = strOf(result[key]);
+          if (value.isNotEmpty) return value;
+        }
+        return null;
+      }
+      if (status == 'failed') {
+        throw ApiException(strOf(job['error_message'], failedText));
+      }
+    }
+    throw ApiException(failedText);
+  }
+
+  void _showResultSheet() {
+    showVestiaSheet<void>(
+      context,
+      VestiaSheet(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _videoUrl != null ? context.s.t('videoReady') : context.s.t('saveLook'),
+              style: context.txt.titleLarge,
+            ),
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: AspectRatio(
+                aspectRatio: 3 / 4,
+                child: _videoUrl != null
+                    ? NetworkVideo(_videoUrl!)
+                    : RemoteImage(_stillUrl, placeholder: Container(color: context.v.canvas)),
+              ),
+            ),
+            const SizedBox(height: 16),
+            VestiaPrimaryButton(
+              label: context.s.t('shareCommunity'),
+              onTap: () {
+                Navigator.pop(context);
+                context.push('/community/publish?outfit=$_outfitId&video=${_videoUrl != null ? '1' : '0'}');
+              },
+            ),
+            const SizedBox(height: 8),
+            VestiaGhostButton(
+              label: context.s.t('close'),
+              onTap: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _addCanvasItem(Map<String, dynamic> garment) {
+    final id = strOf(garment['id']);
+    if (_canvasItems.any((e) => e.id == id)) {
+      _toast('${strOf(garment['name'], 'Item')} · ✓');
+      return;
+    }
+    final random = math.Random();
+    setState(() {
+      _canvasItems.add(_CanvasItem(
+        id: id,
+        name: strOf(garment['name'], strOf(garment['category'], 'Item')),
+        url: strOf(garment['cutout_url'], strOf(garment['studio_url'], strOf(garment['raw_url']))),
+        dx: 0.36 + random.nextDouble() * 0.28,
+        dy: 0.28 + random.nextDouble() * 0.34,
+        scale: 0.8 + random.nextDouble() * 0.3,
+        rotation: (random.nextDouble() - 0.5) * 0.25,
+      ));
+    });
+  }
+
+  Future<void> _openCanvasPicker(List<Map<String, dynamic>> items) async {
+    final s = context.s;
+    await showVestiaSheet<void>(
+      context,
+      VestiaSheet(
+        height: MediaQuery.of(context).size.height * 0.62,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(s.t('addToCanvas'), style: context.txt.titleLarge),
+            const SizedBox(height: 12),
+            Expanded(
+              child: items.isEmpty
+                  ? EmptyState(message: s.t('emptyWardrobe'))
+                  : GridView.builder(
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: 0.8,
+                      ),
+                      itemCount: items.length,
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        final added = _canvasItems.any((e) => e.id == strOf(item['id']));
+                        return GestureDetector(
+                          onTap: () {
+                            Navigator.pop(context);
+                            _addCanvasItem(item);
+                          },
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: context.v.canvas,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: added ? context.v.accentBorder : context.v.line),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                RemoteImage(
+                                  strOf(item['cutout_url'], strOf(item['studio_url'], strOf(item['raw_url']))),
+                                  fit: BoxFit.contain,
+                                  placeholder: Container(color: context.v.canvas),
+                                ),
+                                if (added)
+                                  Positioned(
+                                    right: 6,
+                                    top: 6,
+                                    child: Icon(Icons.check_circle_rounded, size: 15, color: context.v.accent),
+                                  ),
+                                Positioned(
+                                  left: 6,
+                                  bottom: 6,
+                                  right: 6,
+                                  child: Text(
+                                    strOf(item['name'], strOf(item['category'], 'Item')),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 9, color: context.v.textSoft),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openCanvasItemActions(_CanvasItem item) {
+    showVestiaSheet<void>(
+      context,
+      StatefulBuilder(
+        builder: (context, setSheetState) {
+          final v = context.v;
+          final s = context.s;
+          return VestiaSheet(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.name, style: context.txt.titleMedium),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Text(s.t('opacity'), style: context.txt.bodySmall?.copyWith(fontSize: 10.5)),
+                    Expanded(
+                      child: Slider(
+                        value: item.opacity,
+                        min: 0.2,
+                        max: 1,
+                        activeColor: v.accent,
+                        onChanged: (value) {
+                          setSheetState(() => item.opacity = value);
+                          setState(() {});
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: VestiaGhostButton(
+                        label: s.t('bringFront'),
+                        onTap: () {
+                          setState(() {
+                            _canvasItems.remove(item);
+                            _canvasItems.add(item);
+                          });
+                          Navigator.pop(context);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: VestiaGhostButton(
+                        label: s.t('sendBack'),
+                        onTap: () {
+                          setState(() {
+                            _canvasItems.remove(item);
+                            _canvasItems.insert(0, item);
+                          });
+                          Navigator.pop(context);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                VestiaGhostButton(
+                  label: s.t('remove'),
+                  onTap: () {
+                    setState(() => _canvasItems.remove(item));
+                    Navigator.pop(context);
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = context.v;
+    final s = context.s;
+    final boot = ref.watch(bootstrapProvider).valueOrNull ?? const {};
+    final posesPayload = mapOf(boot['poses_payload']);
+    final poses = listOfMaps(posesPayload['poses']);
+    final moods = listOfMaps(posesPayload['moods']);
+    final pose = _poseById(poses);
+    if (_moodKey.isEmpty && moods.isNotEmpty) _moodKey = strOf(moods.first['key']);
+    final poseGroups = listOfMaps(posesPayload['groups']);
+    final auth = ref.watch(authProvider);
+    final wardrobe = ref.watch(wardrobeProvider);
+    final ready = wardrobe.items.where((item) {
+      final status = strOf(item['status'], 'ready');
+      return status == 'ready' || status == 'succeeded';
+    }).toList();
+    final avatars = ref.watch(avatarsProvider).valueOrNull ?? const [];
+    final avatar = avatars.isEmpty ? null : avatars.first;
+    final pricing = mapOf(boot['points_pricing']);
+    final stillCost = intOf(pricing['tryon_still']);
+    final videoCost = intOf(pricing['video_5s']);
+    final showcases = listOfMaps(boot['showcase_videos']);
+    final showcase = showcases.isEmpty
+        ? <String, dynamic>{}
+        : (showcases.firstWhere(
+            (item) => strOf(item['pose_key']) == strOf(pose['pose_key']),
+            orElse: () => showcases.first,
+          ));
+
+    final previewUrl = strOf(showcase['video_url']);
+    final avatarUrl = avatar == null ? '' : strOf(avatar['fullbody_url'], strOf(avatar['glb_url']));
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (_canvasMode)
+            _canvasPreview(context, avatarUrl)
+          else
+            _aiPreview(context, avatarUrl, previewUrl),
+          if (!_canvasMode)
+            Positioned(
+              right: 10,
+              top: MediaQuery.of(context).padding.top + 74,
+              bottom: 240,
+              child: _poseRail(context, poses, pose, poseGroups, moods),
+            ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: _topBar(context, auth, s),
+          ),
+          if (_busy)
+            Positioned.fill(
+              child: Container(
+                color: Colors.black.withValues(alpha: 0.45),
+                alignment: Alignment.center,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
+                  decoration: BoxDecoration(
+                    color: v.surface.withValues(alpha: 0.95),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: v.line),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 1.6, color: v.accent),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _progressLabel ?? s.t('generating'),
+                        style: context.txt.bodySmall?.copyWith(fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: _bottomPanel(
+              context,
+              ready,
+              moods,
+              stillCost,
+              videoCost,
+              avatar == null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _topBar(BuildContext context, AuthState auth, AppStrings s) {
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+        child: Row(
+          children: [
+            if (widget.standalone)
+              GestureDetector(
+                onTap: () => Navigator.of(context).maybePop(),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), shape: BoxShape.circle),
+                  child: const Icon(Icons.arrow_back_ios_new_rounded, size: 15, color: Colors.white),
+                ),
+              )
+            else
+              const SizedBox(width: 4),
+            const Spacer(),
+            Container(
+              height: 34,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                color: Colors.black.withValues(alpha: 0.38),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+              ),
+              child: Row(
+                children: [
+                  _modeChip(s.t('modeAI'), !_canvasMode, () {
+                    setState(() => _canvasMode = false);
+                    ref.read(fittingModeProvider.notifier).state = false;
+                  }),
+                  _modeChip(s.t('modeCanvas'), _canvasMode, () {
+                    setState(() => _canvasMode = true);
+                    ref.read(fittingModeProvider.notifier).state = true;
+                  }),
+                ],
+              ),
+            ),
+            const Spacer(),
+            PointsPill(intOf(auth.growth?['points_balance'])),
+            const SizedBox(width: 4),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _modeChip(String label, bool active, VoidCallback onTap) {
+    final v = context.v;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 11),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          color: active ? v.accent : Colors.transparent,
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+            color: active ? v.onAccent : Colors.white.withValues(alpha: 0.75),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _aiPreview(BuildContext context, String avatarUrl, String previewUrl) {
+    final v = context.v;
+    if (_videoUrl != null) {
+      return NetworkVideo(_videoUrl!, showMuteButton: false);
+    }
+    if (_stillUrl != null) {
+      return RemoteImage(_stillUrl, placeholder: Container(color: Colors.black));
+    }
+    if (previewUrl.isNotEmpty) {
+      return NetworkVideo(previewUrl, showMuteButton: false);
+    }
+    if (avatarUrl.isNotEmpty) {
+      return RemoteImage(avatarUrl, fit: BoxFit.contain);
+    }
+    return Container(
+      color: v.canvas,
+      alignment: Alignment.center,
+      child: Icon(Icons.accessibility_new_rounded, size: 120, color: v.muted.withValues(alpha: 0.35)),
+    );
+  }
+
+  Widget _poseRail(
+    BuildContext context,
+    List<Map<String, dynamic>> poses,
+    Map<String, dynamic> current,
+    List<Map<String, dynamic>> groups,
+    List<Map<String, dynamic>> moods,
+  ) {
+    final v = context.v;
+    final s = context.s;
+    final featured = poses.where((e) => boolOf(e['featured_in_quick_bar'])).take(3).toList();
+    final quick = featured.isEmpty ? poses.take(3).toList() : featured;
+    return Container(
+      width: 58,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.36),
+        borderRadius: BorderRadius.circular(29),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+      ),
+      child: Column(
+        children: [
+          Text(
+            s.t('quickPoses'),
+            style: TextStyle(fontSize: 7.5, color: Colors.white.withValues(alpha: 0.6), letterSpacing: 0.6),
+          ),
+          const SizedBox(height: 6),
+          ...quick.map((pose) {
+            final active = strOf(pose['id']) == strOf(current['id']);
+            return GestureDetector(
+              onTap: () => setState(() {
+                _poseId = strOf(pose['id']);
+                _stillUrl = null;
+                _videoUrl = null;
+              }),
+              child: Container(
+                width: 42,
+                height: 42,
+                margin: const EdgeInsets.only(bottom: 7),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: active ? v.accent : Colors.white.withValues(alpha: 0.08),
+                  border: Border.all(color: active ? v.accent : Colors.white.withValues(alpha: 0.16)),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  strOf(pose['glyph'], strOf(pose['name'], '·').characters.first),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: active ? v.onAccent : Colors.white,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            );
+          }),
+          const Spacer(),
+          GestureDetector(
+            onTap: () => _openPoseDrawer(poses, groups, moods),
+            child: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withValues(alpha: 0.1),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+              ),
+              alignment: Alignment.center,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.grid_view_rounded, size: 14, color: Colors.white),
+                  const SizedBox(height: 2),
+                  Text(s.t('allPoses'), style: const TextStyle(fontSize: 6.5, color: Colors.white)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openPoseDrawer(
+    List<Map<String, dynamic>> poses,
+    List<Map<String, dynamic>> groups,
+    List<Map<String, dynamic>> moods,
+  ) async {
+    final s = context.s;
+    var group = groups.isEmpty ? '' : strOf(groups.first['key']);
+    await showVestiaSheet<void>(
+      context,
+      StatefulBuilder(
+        builder: (context, setSheetState) {
+          final v = context.v;
+          final tier = ref.read(authProvider).tier;
+          final filtered = poses.where((pose) => group.isEmpty || strOf(pose['group']) == group).toList();
+          return VestiaSheet(
+            height: MediaQuery.of(context).size.height * 0.72,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(s.t('allPoses'), style: context.txt.titleLarge),
+                    const Spacer(),
+                    Text('${poseListLength(poses)} · 4 ${s.t('mood')}', style: context.txt.bodySmall),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 32,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: groups.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final item = groups[index];
+                      final active = group == strOf(item['key']);
+                      return GestureDetector(
+                        onTap: () => setSheetState(() => group = strOf(item['key'])),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            color: active ? v.accentSoft : v.glass,
+                            border: Border.all(color: active ? v.accentBorder : v.line),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            strOf(item['name'], '—'),
+                            style: TextStyle(fontSize: 10.5, color: active ? v.accent : v.textSoft),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: GridView.builder(
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 4,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 0.86,
+                    ),
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) {
+                      final pose = filtered[index];
+                      final active = strOf(pose['id']) == _poseId;
+                      final unlocked = _tierRank(tier) >= _tierRank(strOf(pose['required_tier'], 'free'));
+                      return GestureDetector(
+                        onTap: () {
+                          if (!unlocked) {
+                            Navigator.pop(context);
+                            _toast(s.t('notAllowed'));
+                            return;
+                          }
+                          setState(() {
+                            _poseId = strOf(pose['id']);
+                            _stillUrl = null;
+                            _videoUrl = null;
+                          });
+                          Navigator.pop(context);
+                        },
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            color: active ? v.accentSoft : v.glass,
+                            border: Border.all(color: active ? v.accentBorder : v.line),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                strOf(pose['glyph'], '·'),
+                                style: TextStyle(fontSize: 18, color: active ? v.accent : v.text),
+                              ),
+                              const SizedBox(height: 5),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: Text(
+                                  strOf(pose['name'], 'Pose'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 8, color: active ? v.accent : v.muted),
+                                ),
+                              ),
+                              if (!unlocked)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 3),
+                                  child: Icon(Icons.lock_outline_rounded, size: 9, color: v.muted),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(s.t('mood'), style: context.txt.bodySmall?.copyWith(fontSize: 10.5)),
+                const SizedBox(height: 8),
+                Row(
+                  children: moods.map((mood) {
+                    final active = strOf(mood['key']) == _moodKey;
+                    return Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          setState(() => _moodKey = strOf(mood['key']));
+                          setSheetState(() {});
+                        },
+                        child: Container(
+                          margin: EdgeInsets.only(right: mood == moods.last ? 0 : 8),
+                          height: 36,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            color: active ? v.accentSoft : v.glass,
+                            border: Border.all(color: active ? v.accentBorder : v.line),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            strOf(mood['label'], '—'),
+                            style: TextStyle(fontSize: 10.5, color: active ? v.accent : v.textSoft),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  int poseListLength(List<Map<String, dynamic>> poses) => poses.length;
+
+  Widget _bottomPanel(
+    BuildContext context,
+    List<Map<String, dynamic>> ready,
+    List<Map<String, dynamic>> moods,
+    int stillCost,
+    int videoCost,
+    bool noAvatar,
+  ) {
+    final v = context.v;
+    final s = context.s;
+    return Container(
+      padding: EdgeInsets.fromLTRB(16, 12, 16, MediaQuery.of(context).padding.bottom + 12),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.72),
+        border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.10))),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_canvasMode)
+            Row(
+              children: [
+                Text(
+                  '${_canvasItems.length} ${s.t('items')}',
+                  style: TextStyle(fontSize: 10.5, color: Colors.white.withValues(alpha: 0.7)),
+                ),
+                const Spacer(),
+                _miniAction(Icons.shuffle_rounded, s.t('shakeHint'), _shuffleCanvas),
+                const SizedBox(width: 10),
+                _miniAction(Icons.refresh_rounded, s.t('resetCanvas'), () => setState(_canvasItems.clear)),
+                const SizedBox(width: 10),
+                _miniAction(Icons.add_rounded, s.t('addToCanvas'), () => _openCanvasPicker(ready), accent: true),
+              ],
+            )
+          else
+            Row(
+              children: [
+                Text(s.t('selectGarments'), style: TextStyle(fontSize: 10.5, color: Colors.white.withValues(alpha: 0.7))),
+                const Spacer(),
+                Text(s.t('layers'), style: TextStyle(fontSize: 9, color: Colors.white.withValues(alpha: 0.45))),
+                const SizedBox(width: 6),
+                Text('L0 · L1 · L2 · L3', style: TextStyle(fontSize: 9, color: Colors.white.withValues(alpha: 0.65))),
+              ],
+            ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 66,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: ready.length + 1,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                if (index == ready.length) {
+                  return GestureDetector(
+                    onTap: () => context.go('/wardrobe'),
+                    child: Container(
+                      width: 58,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                        color: Colors.white.withValues(alpha: 0.05),
+                      ),
+                      child: const Icon(Icons.add_rounded, size: 18, color: Colors.white70),
+                    ),
+                  );
+                }
+                final item = ready[index];
+                final id = strOf(item['id']);
+                final selected = _canvasMode
+                    ? _canvasItems.any((e) => e.id == id)
+                    : _selected.contains(id);
+                return GestureDetector(
+                  onTap: () {
+                    if (_canvasMode) {
+                      if (selected) {
+                        setState(() => _canvasItems.removeWhere((e) => e.id == id));
+                      } else {
+                        _addCanvasItem(item);
+                      }
+                    } else {
+                      setState(() {
+                        if (selected) {
+                          _selected.remove(id);
+                        } else {
+                          _selected.add(id);
+                        }
+                      });
+                    }
+                  },
+                  onLongPress: _canvasMode && selected
+                      ? () {
+                          final target = _canvasItems.firstWhere((e) => e.id == id);
+                          _openCanvasItemActions(target);
+                        }
+                      : null,
+                  child: Container(
+                    width: 58,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      color: v.canvas,
+                      border: Border.all(color: selected ? v.accent : Colors.white.withValues(alpha: 0.16), width: selected ? 1.4 : 1),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        RemoteImage(
+                          strOf(item['cutout_url'], strOf(item['studio_url'], strOf(item['raw_url']))),
+                          fit: BoxFit.contain,
+                          placeholder: Container(color: v.canvas),
+                        ),
+                        if (selected)
+                          Positioned(
+                            right: 3,
+                            top: 3,
+                            child: Container(
+                              width: 14,
+                              height: 14,
+                              decoration: BoxDecoration(color: v.accent, shape: BoxShape.circle),
+                              child: Icon(Icons.check_rounded, size: 10, color: v.onAccent),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: moods.map((mood) {
+              final active = strOf(mood['key']) == _moodKey;
+              return Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _moodKey = strOf(mood['key'])),
+                  child: Container(
+                    margin: EdgeInsets.only(right: mood == moods.last ? 0 : 8),
+                    height: 28,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      color: active ? v.accentSoft : Colors.white.withValues(alpha: 0.06),
+                      border: Border.all(color: active ? v.accentBorder : Colors.white.withValues(alpha: 0.12)),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      strOf(mood['label'], '—'),
+                      style: TextStyle(fontSize: 10, color: active ? v.accent : Colors.white.withValues(alpha: 0.7)),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 12),
+          if (noAvatar)
+            VestiaPrimaryButton(
+              label: s.t('buildAvatar'),
+              onTap: () => context.push('/avatar-setup'),
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: VestiaPrimaryButton(
+                    label: '${s.t('submitTryon')} · $stillCost',
+                    onTap: _busy ? null : () => _generate(video: false),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: VestiaGhostButton(
+                    label: '5s · $videoCost',
+                    icon: Icons.videocam_outlined,
+                    onTap: _busy ? null : () => _generate(video: true),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniAction(IconData icon, String label, VoidCallback onTap, {bool accent = false}) {
+    final v = context.v;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          color: accent ? v.accent : Colors.white.withValues(alpha: 0.08),
+          border: Border.all(color: accent ? Colors.transparent : Colors.white.withValues(alpha: 0.14)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 12, color: accent ? v.onAccent : Colors.white),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(fontSize: 9, color: accent ? v.onAccent : Colors.white.withValues(alpha: 0.8)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _canvasPreview(BuildContext context, String avatarUrl) {
+    final v = context.v;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = Size(constraints.maxWidth, constraints.maxHeight);
+        return Container(
+          color: v.canvas,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                child: avatarUrl.isEmpty
+                    ? CustomPaint(painter: _MannequinPainter(color: v.muted.withValues(alpha: 0.28)))
+                    : Opacity(
+                        opacity: 0.55,
+                        child: RemoteImage(avatarUrl, fit: BoxFit.contain),
+                      ),
+              ),
+              Positioned(
+                top: MediaQuery.of(context).padding.top + 66,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Text(
+                    context.s.t('canvasHint'),
+                    style: TextStyle(fontSize: 9, color: v.muted.withValues(alpha: 0.8)),
+                  ),
+                ),
+              ),
+              ..._canvasItems.map((item) {
+                final width = 128 * item.scale;
+                return Positioned(
+                  left: size.width * item.dx - width / 2,
+                  top: size.height * item.dy - width * 0.6,
+                  child: GestureDetector(
+                    onScaleStart: (_) {
+                      item.baseScale = item.scale;
+                      item.baseRotation = item.rotation;
+                    },
+                    onScaleUpdate: (details) {
+                      setState(() {
+                        item.dx = (item.dx + details.focalPointDelta.dx / size.width).clamp(0.05, 0.95);
+                        item.dy = (item.dy + details.focalPointDelta.dy / size.height).clamp(0.10, 0.80);
+                        item.scale = (item.baseScale * details.scale).clamp(0.4, 2.6);
+                        item.rotation = item.baseRotation + details.rotation;
+                      });
+                    },
+                    onDoubleTap: () => _openCanvasItemActions(item),
+                    child: Transform.rotate(
+                      angle: item.rotation,
+                      child: Opacity(
+                        opacity: item.opacity,
+                        child: SizedBox(
+                          width: width,
+                          child: AspectRatio(
+                            aspectRatio: 0.9,
+                            child: RemoteImage(
+                              item.url,
+                              fit: BoxFit.contain,
+                              placeholder: Container(color: v.canvas),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+              if (_canvasItems.isEmpty)
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 120),
+                    child: Text(
+                      context.s.t('canvasEmpty'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11, color: v.muted),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _MannequinPainter extends CustomPainter {
+  _MannequinPainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    final cx = size.width / 2;
+    final top = size.height * 0.18;
+    final bottom = size.height * 0.78;
+    final headRadius = size.width * 0.052;
+    canvas.drawCircle(Offset(cx, top), headRadius, paint);
+    final shoulder = top + headRadius * 2.4;
+    final hip = top + (bottom - top) * 0.55;
+    final knee = top + (bottom - top) * 0.78;
+    canvas.drawLine(Offset(cx - size.width * 0.11, shoulder), Offset(cx + size.width * 0.11, shoulder), paint);
+    canvas.drawLine(Offset(cx - size.width * 0.11, shoulder), Offset(cx - size.width * 0.075, hip), paint);
+    canvas.drawLine(Offset(cx + size.width * 0.11, shoulder), Offset(cx + size.width * 0.075, hip), paint);
+    canvas.drawLine(Offset(cx - size.width * 0.075, hip), Offset(cx + size.width * 0.075, hip), paint);
+    canvas.drawLine(Offset(cx - size.width * 0.045, hip), Offset(cx - size.width * 0.035, knee), paint);
+    canvas.drawLine(Offset(cx + size.width * 0.045, hip), Offset(cx + size.width * 0.035, knee), paint);
+    canvas.drawLine(Offset(cx - size.width * 0.035, knee), Offset(cx - size.width * 0.03, bottom), paint);
+    canvas.drawLine(Offset(cx + size.width * 0.035, knee), Offset(cx + size.width * 0.03, bottom), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MannequinPainter oldDelegate) => oldDelegate.color != color;
+}

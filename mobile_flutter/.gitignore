@@ -1,0 +1,53 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+*.iml
+
+# IDE
+.idea/
+.vscode/
+*.ipr
+*.iws
+
+# iOS local signing / secrets（Public 仓红线：永不入库）
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Flutter/Generated.xcconfig
+ios/Flutter/ephemeral/
+ios/Flutter/app.flx
+ios/Flutter/flutter_assets/
+ios/Runner.xcworkspace/xcuserdata/
+ios/Runner.xcodeproj/xcuserdata/
+ios/Runner/GoogleService-Info.plist
+*.p12
+*.mobileprovision
+*.cer
+*.certSigningRequest
+*.provisionprofile
+*.xcconfig.local
+
+# Android secrets
+android/key.properties
+*.jks
+*.keystore
+android/app/google-services.json
+
+# Env / credentials / private data
+.env
+.env.*
+!.env.example
+secrets/
+credentials/
+*.pem
+*.key
+
+# OS
+.DS_Store
+Thumbs.db

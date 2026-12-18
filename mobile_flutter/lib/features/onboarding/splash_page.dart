@@ -1,0 +1,92 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../../state/providers.dart';
+
+class SplashPage extends ConsumerStatefulWidget {
+  const SplashPage({super.key});
+
+  @override
+  ConsumerState<SplashPage> createState() => _SplashPageState();
+}
+
+class _SplashPageState extends ConsumerState<SplashPage> {
+  Timer? _timer;
+  int _ticks = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      _ticks++;
+      final auth = ref.read(authProvider);
+      if (auth.ready || _ticks > 20) {
+        _timer?.cancel();
+        if (!mounted) return;
+        context.go(auth.signedIn ? '/home' : '/login');
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = context.v;
+    return Scaffold(
+      backgroundColor: v.bgDeep,
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0, -0.25),
+            radius: 1.1,
+            colors: [v.accent.withValues(alpha: 0.16), v.bgDeep],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              const Spacer(flex: 4),
+              Text(
+                'VESTIA',
+                style: TextStyle(
+                  fontSize: 38,
+                  letterSpacing: 14,
+                  fontWeight: FontWeight.w200,
+                  color: v.text,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Container(width: 42, height: 1, color: v.accent),
+              const SizedBox(height: 18),
+              Text(
+                'AI VIRTUAL ATELIER',
+                style: TextStyle(
+                  fontSize: 9.5,
+                  letterSpacing: 4.2,
+                  color: v.muted,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const Spacer(flex: 5),
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 1.2, color: v.accent),
+              ),
+              const SizedBox(height: 46),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
