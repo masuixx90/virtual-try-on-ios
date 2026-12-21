@@ -9,7 +9,7 @@ on:
       - '.github/workflows/ios_sideload_ipa.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ios-ipa-${{ github.ref }}
@@ -79,3 +79,17 @@ jobs:
           path: mobile_flutter/VESTIA_unsigned.ipa
           if-no-files-found: error
           retention-days: 30
+
+      # 额外发布到 GitHub Release：公开仓库的 release 资产可直接匿名下载，
+      # 便于本地/自动化取用最新 IPA（Actions artifact 需要登录鉴权）。
+      - name: Publish IPA to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.1.1-build${{ github.run_number }}
+          name: VESTIA v1.1.1 IPA (build ${{ github.run_number }})
+          body: |
+            自动构建的未签名 iOS IPA，供侧签安装使用。
+            内置配置：API_BASE_URL=https://api.luneamaison.cn，AUTH_MODE=dev_email，PAY_MODE=mock。
+          files: mobile_flutter/VESTIA_unsigned.ipa
+          fail_on_unmatched_files: true
+
