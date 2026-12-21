@@ -172,22 +172,45 @@ class _AlphaVideoPlayerState extends State<AlphaVideoPlayer> {
     final videoWidth = controller.value.size.width;
     final videoHeight = controller.value.size.height;
 
-    Widget frame = SizedBox(
-      width: videoWidth,
-      height: videoHeight,
-      child: VideoPlayer(controller),
-    );
     final shader = _shader;
-    if (shader != null) {
-      try {
-        frame = ImageFiltered(
-          imageFilter: ui.ImageFilter.shader(shader),
-          child: frame,
-        );
-      } catch (_) {
-        // 着色器不可用时降级为裁切左半幅
-      }
-    }
+
+    // 当 shader 可用时：ImageFiltered 必须运行在未裁切的完整 2W×H 上，再用 BoxFit.fill 还原为 W×H
+    final Widget visual = shader != null
+        ? SizedBox(
+            width: videoWidth / 2,
+            height: videoHeight,
+            child: FittedBox(
+              fit: BoxFit.fill,
+              child: SizedBox(
+                width: videoWidth,
+                height: videoHeight,
+                child: ImageFiltered(
+                  imageFilter: ui.ImageFilter.shader(shader),
+                  child: SizedBox(
+                    width: videoWidth,
+                    height: videoHeight,
+                    child: VideoPlayer(controller),
+                  ),
+                ),
+              ),
+            ),
+          )
+        // 无 shader 降级时：仅裁切左半幅彩色画面
+        : SizedBox(
+            width: videoWidth / 2,
+            height: videoHeight,
+            child: ClipRect(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                widthFactor: 0.5,
+                child: SizedBox(
+                  width: videoWidth,
+                  height: videoHeight,
+                  child: VideoPlayer(controller),
+                ),
+              ),
+            ),
+          );
 
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 200),
@@ -195,24 +218,7 @@ class _AlphaVideoPlayerState extends State<AlphaVideoPlayer> {
         key: ValueKey('alpha-${widget.url}'),
         fit: widget.fit,
         clipBehavior: Clip.hardEdge,
-        child: SizedBox(
-          width: videoWidth / 2,
-          height: videoHeight,
-          child: ClipRect(
-            child: OverflowBox(
-              alignment: Alignment.centerLeft,
-              minWidth: 0,
-              maxWidth: double.infinity,
-              minHeight: 0,
-              maxHeight: double.infinity,
-              child: SizedBox(
-                width: videoWidth,
-                height: videoHeight,
-                child: frame,
-              ),
-            ),
-          ),
-        ),
+        child: visual,
       ),
     );
   }
