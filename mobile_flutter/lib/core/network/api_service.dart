@@ -177,6 +177,10 @@ class ApiService {
 
   Future<Map<String, dynamic>> job(String jobId) => _client.getMap('/v1/jobs/$jobId');
 
+  /// 外部导出：返回正常单画面成片地址（绝不导出左右拼接的 alpha 视频）。
+  Future<Map<String, dynamic>> videoExport(String taskId, {String theme = 'dark'}) =>
+      _client.getMap('/v1/videos/$taskId/export', query: {'theme': theme});
+
   Future<Map<String, dynamic>> createVideo({
     required String outfitId,
     required String poseId,

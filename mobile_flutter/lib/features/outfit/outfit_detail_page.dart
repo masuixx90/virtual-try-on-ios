@@ -114,14 +114,18 @@ class _OutfitDetailPageState extends ConsumerState<OutfitDetailPage> {
     final taskId = strOf(outfit['task_id']);
     final rawUrl = strOf(outfit['raw_video_url'], strOf(outfit['video_url']));
     final theme = Theme.of(context).brightness == Brightness.dark ? 'dark' : 'light';
-    final url = taskId.isNotEmpty
-        ? AppConfig.mediaUrl('/v1/videos/$taskId/export?theme=$theme')
-        : AppConfig.mediaUrl(rawUrl);
-    if (url.isEmpty) {
-      _toast(s.t('operationFailed'));
-      return;
-    }
     try {
+      String target = '';
+      if (taskId.isNotEmpty) {
+        final data = await ref.read(apiProvider).videoExport(taskId, theme: theme);
+        target = strOf(data['export_url']);
+      }
+      if (target.isEmpty) target = rawUrl;
+      final url = AppConfig.mediaUrl(target);
+      if (url.isEmpty) {
+        _toast(s.t('operationFailed'));
+        return;
+      }
       final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
       if (!ok) _toast(s.t('operationFailed'));
     } catch (error) {
