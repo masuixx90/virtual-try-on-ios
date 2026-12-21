@@ -626,12 +626,18 @@ class _FittingPageState extends ConsumerState<FittingPage> {
               ),
               child: Row(
                 children: [
-                  _modeChip(s.t('modeImmersive'), !_canvasMode, () {
-                    setState(() => _canvasMode = false);
+                  _modeChip(s.t('modeImmersive'), _immersive, () {
+                    setState(() {
+                      _immersive = true;
+                      _canvasMode = false;
+                    });
                     ref.read(fittingModeProvider.notifier).state = false;
                   }),
-                  _modeChip(s.t('modeCanvas'), _canvasMode, () {
-                    setState(() => _canvasMode = true);
+                  _modeChip(s.t('modeCanvas'), !_immersive, () {
+                    setState(() {
+                      _immersive = false;
+                      _canvasMode = true;
+                    });
                     ref.read(fittingModeProvider.notifier).state = true;
                   }),
                 ],
