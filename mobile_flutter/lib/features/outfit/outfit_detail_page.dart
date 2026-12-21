@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/config.dart';
 import '../../core/i18n/app_localizations.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/json_utils.dart';
+import '../../shared/alpha_video_player.dart';
 import '../../shared/widgets.dart';
 import '../../state/providers.dart';
 
@@ -103,6 +106,29 @@ class _OutfitDetailPageState extends ConsumerState<OutfitDetailPage> {
     }
   }
 
+  /// 保存到相册 / 分享外部：只导出正常单画面成片，绝不导出左右拼接的 alpha 视频。
+  Future<void> _exportVideo() async {
+    final outfit = _outfit;
+    if (outfit == null) return;
+    final s = context.s;
+    final taskId = strOf(outfit['task_id']);
+    final rawUrl = strOf(outfit['raw_video_url'], strOf(outfit['video_url']));
+    final theme = Theme.of(context).brightness == Brightness.dark ? 'dark' : 'light';
+    final url = taskId.isNotEmpty
+        ? AppConfig.mediaUrl('/v1/videos/$taskId/export?theme=$theme')
+        : AppConfig.mediaUrl(rawUrl);
+    if (url.isEmpty) {
+      _toast(s.t('operationFailed'));
+      return;
+    }
+    try {
+      final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (!ok) _toast(s.t('operationFailed'));
+    } catch (error) {
+      _toast(ApiClient.toException(error).message);
+    }
+  }
+
   void _toast(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -116,6 +142,8 @@ class _OutfitDetailPageState extends ConsumerState<OutfitDetailPage> {
     final s = context.s;
     final outfit = _outfit;
     final videoUrl = outfit == null ? '' : strOf(outfit['video_url']);
+    final alphaUrl = outfit == null ? '' : strOf(outfit['latest_alpha_video_url']);
+    final posterAlpha = outfit == null ? '' : strOf(outfit['latest_poster_alpha_url']);
     final stillUrl = outfit == null ? '' : strOf(outfit['still_url'], strOf(outfit['render_url']));
 
     return Scaffold(
@@ -123,7 +151,16 @@ class _OutfitDetailPageState extends ConsumerState<OutfitDetailPage> {
       body: SafeArea(
         child: Column(
           children: [
-            VestiaTopBar(title: s.t('outfitDetail')),
+            VestiaTopBar(
+              title: s.t('outfitDetail'),
+              actions: [
+                IconButton(
+                  onPressed: outfit == null ? null : _exportVideo,
+                  tooltip: s.t('exportVideo'),
+                  icon: Icon(Icons.ios_share_rounded, size: 19, color: v.text),
+                ),
+              ],
+            ),
             Expanded(
               child: _loading
                   ? const LoadingView()
@@ -138,9 +175,25 @@ class _OutfitDetailPageState extends ConsumerState<OutfitDetailPage> {
                                   borderRadius: BorderRadius.circular(20),
                                   child: AspectRatio(
                                     aspectRatio: 3 / 4,
-                                    child: videoUrl.isNotEmpty
-                                        ? NetworkVideo(videoUrl)
-                                        : RemoteImage(stillUrl, placeholder: Container(color: v.canvas)),
+                                    child: alphaUrl.isNotEmpty
+                                        ? Container(
+                                            decoration: BoxDecoration(
+                                              gradient: RadialGradient(
+                                                center: const Alignment(0, 0.55),
+                                                radius: 1.1,
+                                                colors: [v.accentSoft, v.bg],
+                                              ),
+                                            ),
+                                            child: AlphaVideoPlayer(
+                                              alphaUrl,
+                                              key: ValueKey(alphaUrl),
+                                              fit: BoxFit.contain,
+                                              posterUrl: posterAlpha,
+                                            ),
+                                          )
+                                        : videoUrl.isNotEmpty
+                                            ? NetworkVideo(videoUrl)
+                                            : RemoteImage(stillUrl, placeholder: Container(color: v.canvas)),
                                   ),
                                 ),
                                 const SizedBox(height: 18),

@@ -183,6 +183,8 @@ class AppStrings {
       AppLocale.en: 'Tap “Add pieces” to drop clothes onto the canvas.',
     },
     'videoReady': {AppLocale.zhHans: '5 秒视频已生成', AppLocale.zhHant: '5 秒影片已生成', AppLocale.en: 'Your 5s video is ready'},
+    'exportVideo': {AppLocale.zhHans: '保存 / 分享成片', AppLocale.zhHant: '儲存 / 分享成片', AppLocale.en: 'Save / share video'},
+    'exportOpened': {AppLocale.zhHans: '已打开成片，可保存到相册或分享到 IG / TikTok', AppLocale.zhHant: '已開啟成片，可儲存到相簿或分享到 IG / TikTok', AppLocale.en: 'Opened. Save to Photos or share to IG / TikTok.'},
     'selectAvatarFirst': {AppLocale.zhHans: '请先创建数字分身', AppLocale.zhHant: '請先建立數位分身', AppLocale.en: 'Create your digital twin first'},
 
     'communityTitle': {AppLocale.zhHans: '社区', AppLocale.zhHant: '社群', AppLocale.en: 'Community'},

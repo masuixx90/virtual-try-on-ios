@@ -455,11 +455,13 @@ class _PureVideoCarouselState extends State<_PureVideoCarousel> {
       current['cover_url'],
       strOf(current['still_url'], strOf(current['poster_url'])),
     );
+    final posterAlpha = strOf(current['poster_alpha_url']);
+    final alphaPoster = posterAlpha.isNotEmpty ? posterAlpha : poster;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        color: v.canvas,
+        color: alphaUrl.isNotEmpty ? v.bg : v.canvas,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -477,7 +479,7 @@ class _PureVideoCarouselState extends State<_PureVideoCarousel> {
                           alphaUrl,
                           key: ValueKey(alphaUrl),
                           fit: BoxFit.cover,
-                          posterUrl: poster.isEmpty ? null : poster,
+                          posterUrl: alphaPoster.isEmpty ? null : alphaPoster,
                         )
                       : CachedVideoPlayer(
                           url,

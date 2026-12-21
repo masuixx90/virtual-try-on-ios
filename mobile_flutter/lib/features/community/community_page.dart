@@ -6,6 +6,7 @@ import '../../core/i18n/app_localizations.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/json_utils.dart';
+import '../../shared/alpha_video_player.dart';
 import '../../shared/widgets.dart';
 import '../../state/providers.dart';
 
@@ -241,6 +242,8 @@ class _CommunityPageState extends ConsumerState<CommunityPage> {
     final author = mapOf(post['author']);
     final hasVideo = boolOf(post['has_video']);
     final videoUrl = strOf(post['video_url']);
+    final alphaUrl = boolOf(post['is_packed_alpha']) ? strOf(post['alpha_video_url']) : '';
+    final posterAlpha = strOf(post['poster_alpha_url']);
     final coverUrl = strOf(post['cover_url'], strOf(post['still_url']));
     final coverThumbUrl = strOf(post['cover_thumb_url'], coverUrl);
     final liked = boolOf(post['liked']);
@@ -267,7 +270,14 @@ class _CommunityPageState extends ConsumerState<CommunityPage> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (hasVideo && _activeVideo == id && videoUrl.isNotEmpty)
+                  if (hasVideo && _activeVideo == id && alphaUrl.isNotEmpty)
+                    AlphaVideoPlayer(
+                      alphaUrl,
+                      key: ValueKey('card-$alphaUrl'),
+                      fit: BoxFit.cover,
+                      posterUrl: posterAlpha.isEmpty ? coverThumbUrl : posterAlpha,
+                    )
+                  else if (hasVideo && _activeVideo == id && videoUrl.isNotEmpty)
                     NetworkVideo(videoUrl, showMuteButton: false)
                   else
                     RemoteImage(coverThumbUrl, placeholder: Container(color: v.canvas)),

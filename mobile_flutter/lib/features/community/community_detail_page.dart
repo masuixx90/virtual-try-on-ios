@@ -6,6 +6,7 @@ import '../../core/i18n/app_localizations.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/json_utils.dart';
+import '../../shared/alpha_video_player.dart';
 import '../../shared/widgets.dart';
 import '../../state/providers.dart';
 
@@ -83,6 +84,8 @@ class _CommunityDetailPageState extends ConsumerState<CommunityDetailPage> {
     final author = mapOf(post['author']);
     final hasVideo = boolOf(post['has_video']);
     final videoUrl = strOf(post['video_url']);
+    final alphaUrl = boolOf(post['is_packed_alpha']) ? strOf(post['alpha_video_url']) : '';
+    final posterAlpha = strOf(post['poster_alpha_url']);
     final coverUrl = strOf(post['cover_url'], strOf(post['still_url']));
     final isCanvas = strOf(post['post_type']) == 'canvas';
 
@@ -91,7 +94,17 @@ class _CommunityDetailPageState extends ConsumerState<CommunityDetailPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (hasVideo && videoUrl.isNotEmpty && !isCanvas)
+          if (hasVideo && alphaUrl.isNotEmpty && !isCanvas)
+            AspectRatio(
+              aspectRatio: 3 / 4,
+              child: AlphaVideoPlayer(
+                alphaUrl,
+                key: ValueKey(alphaUrl),
+                fit: BoxFit.cover,
+                posterUrl: posterAlpha.isEmpty ? coverUrl : posterAlpha,
+              ),
+            )
+          else if (hasVideo && videoUrl.isNotEmpty && !isCanvas)
             AspectRatio(aspectRatio: 3 / 4, child: NetworkVideo(videoUrl, showMuteButton: true))
           else
             AspectRatio(

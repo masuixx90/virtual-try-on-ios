@@ -196,17 +196,29 @@ class _FittingPageState extends ConsumerState<FittingPage> {
   }
 
   /// 找到与该视频配套的 Packed-Alpha 透明视频（无则为空串）。
-  String _alphaFor(String videoUrl) {
+  String _alphaFor(String videoUrl, [String showcaseAlpha = '']) {
     if (videoUrl.isEmpty) return '';
     if (videoUrl == (_videoUrl ?? '') && (_alphaVideoUrl ?? '').isNotEmpty) {
       return _alphaVideoUrl!;
     }
     for (final outfit in _latestOutfits) {
-      if (strOf(outfit['video_url']) == videoUrl && boolOf(outfit['is_packed_alpha'])) {
-        return strOf(outfit['alpha_video_url']);
-      }
+      if (strOf(outfit['video_url']) != videoUrl) continue;
+      // 优先使用持久化落库的透明成片（回填 / 自动透明化产物）
+      final latest = strOf(outfit['latest_alpha_video_url']);
+      if (latest.isNotEmpty) return latest;
+      if (boolOf(outfit['is_packed_alpha'])) return strOf(outfit['alpha_video_url']);
     }
-    return '';
+    return showcaseAlpha;
+  }
+
+  /// 透明视频配套的透明底封面（无则返回空串，直接透出主题舞台底色）。
+  String _alphaPosterFor(String videoUrl, String showcasePoster) {
+    for (final outfit in _latestOutfits) {
+      if (strOf(outfit['video_url']) != videoUrl) continue;
+      final poster = strOf(outfit['latest_poster_alpha_url']);
+      if (poster.isNotEmpty) return poster;
+    }
+    return showcasePoster;
   }
 
   /// 沉浸展示封面（定妆照）：本次生成 → 最近穿搭 → 分身打底照。
@@ -531,9 +543,14 @@ class _FittingPageState extends ConsumerState<FittingPage> {
           ));
 
     final showcaseVideo = strOf(showcase['video_url']);
+    final showcaseAlpha = boolOf(showcase['is_packed_alpha']) ? strOf(showcase['alpha_video_url']) : '';
     final ownedVideo = _immersiveVideo(pose);
     final displayVideo = ownedVideo.isNotEmpty ? ownedVideo : showcaseVideo;
+    final displayAlpha = _alphaFor(displayVideo, showcaseAlpha);
     final displayPoster = _immersivePoster(avatar);
+    final stagePoster = displayAlpha.isEmpty
+        ? displayPoster
+        : _alphaPosterFor(displayVideo, strOf(showcase['poster_alpha_url']));
     final avatarUrl = avatar == null ? '' : strOf(avatar['fullbody_url'], strOf(avatar['glb_url']));
 
     return Scaffold(
@@ -542,7 +559,7 @@ class _FittingPageState extends ConsumerState<FittingPage> {
         fit: StackFit.expand,
         children: [
           if (_immersive)
-            _immersiveStage(context, displayVideo, displayPoster, _alphaFor(displayVideo))
+            _immersiveStage(context, displayVideo, stagePoster, displayAlpha)
           else
             Positioned.fill(
               child: Column(

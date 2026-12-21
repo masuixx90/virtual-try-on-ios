@@ -190,7 +190,7 @@ class _AlphaVideoPlayerState extends State<AlphaVideoPlayer> {
     }
 
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 380),
+      duration: const Duration(milliseconds: 200),
       child: FittedBox(
         key: ValueKey('alpha-${widget.url}'),
         fit: widget.fit,
