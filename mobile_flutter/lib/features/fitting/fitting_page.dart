@@ -63,6 +63,7 @@ class _FittingPageState extends ConsumerState<FittingPage> {
   String _videoPoseId = '';
   String _pickLayer = '1';
   String _pickSource = 'mine';
+  bool _marketRequested = false;
   final Map<String, String> _poseVideos = {};
   List<Map<String, dynamic>> _latestOutfits = const [];
 
@@ -972,7 +973,8 @@ class _FittingPageState extends ConsumerState<FittingPage> {
     final v = context.v;
     final s = context.s;
     final market = ref.watch(marketProvider);
-    if (_pickSource == 'market' && market.items.isEmpty && !market.loading) {
+    if (_pickSource == 'market' && market.items.isEmpty && !market.loading && !_marketRequested) {
+      _marketRequested = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) ref.read(marketProvider.notifier).load();
       });
@@ -1012,7 +1014,10 @@ class _FittingPageState extends ConsumerState<FittingPage> {
                 padding: EdgeInsets.zero,
                 onChanged: (value) {
                   setState(() => _pickSource = value);
-                  if (value == 'market') ref.read(marketProvider.notifier).load();
+                  if (value == 'market') {
+                    _marketRequested = true;
+                    ref.read(marketProvider.notifier).load();
+                  }
                 },
               ),
               const Spacer(),
