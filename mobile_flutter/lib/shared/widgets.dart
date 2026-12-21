@@ -661,7 +661,7 @@ Future<T?> showVestiaSheet<T>(BuildContext context, Widget child, {bool isScroll
   );
 }
 
-/// 展示视频缓存播放器：首次边下边播并落盘，之后直接读本地文件秒播。
+/// 展示视频缓存播放器：首帧优先生播，首帧稳定后再低优先级落盘缓存。
 class CachedVideoPlayer extends StatefulWidget {
   const CachedVideoPlayer(
     this.url, {
@@ -670,6 +670,7 @@ class CachedVideoPlayer extends StatefulWidget {
     this.loop = true,
     this.showMuteButton = true,
     this.fit = BoxFit.cover,
+    this.posterUrl,
   });
 
   final String url;
@@ -677,6 +678,9 @@ class CachedVideoPlayer extends StatefulWidget {
   final bool loop;
   final bool showMuteButton;
   final BoxFit fit;
+
+  /// 缓冲期间展示的定妆照/首帧封面，消灭灰屏转圈。
+  final String? posterUrl;
 
   @override
   State<CachedVideoPlayer> createState() => _CachedVideoPlayerState();
@@ -714,18 +718,29 @@ class _CachedVideoPlayerState extends State<CachedVideoPlayer> {
       return;
     }
 
+    // 首次播放：让网络播放独占带宽，绝不同时 downloadFile 抢同一条链路。
     final network = VideoPlayerController.networkUrl(Uri.parse(url));
     if (await _play(network)) {
-      // 首播不阻塞，后台落盘供下次秒播。
-      unawaited(() async {
-        try {
-          await vestiaVideoCacheManager.downloadFile(url);
-        } catch (_) {
-          // 缓存失败不影响当前播放
-        }
-      }());
-    } else if (mounted) {
-      setState(() => _failed = true);
+      unawaited(_cacheWhenIdle(url, network));
+      return;
+    }
+    if (mounted) setState(() => _failed = true);
+  }
+
+  /// 等首帧稳定播放 3 秒后再低优先级异步落盘，供下次本地秒播。
+  Future<void> _cacheWhenIdle(String url, VideoPlayerController controller) async {
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (!mounted) return;
+    final value = controller.value;
+    if (identical(_controller, controller) &&
+        value.isInitialized &&
+        value.isPlaying &&
+        value.position > Duration.zero) {
+      try {
+        await vestiaVideoCacheManager.downloadFile(url);
+      } catch (_) {
+        // 缓存失败不影响当前播放
+      }
     }
   }
 
@@ -740,6 +755,7 @@ class _CachedVideoPlayerState extends State<CachedVideoPlayer> {
         return false;
       }
       _controller = controller;
+      controller.addListener(_onTick);
       setState(() {});
       return true;
     } catch (_) {
@@ -748,10 +764,48 @@ class _CachedVideoPlayerState extends State<CachedVideoPlayer> {
     }
   }
 
+  void _onTick() {
+    final controller = _controller;
+    if (controller == null || !mounted) return;
+    if (controller.value.isInitialized && !controller.value.isBuffering) return;
+  }
+
   @override
   void dispose() {
+    _controller?.removeListener(_onTick);
     _controller?.dispose();
     super.dispose();
+  }
+
+  Widget _poster(BuildContext context) {
+    final v = context.v;
+    final poster = (widget.posterUrl ?? '').trim();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (poster.isNotEmpty)
+          RemoteImage(
+            poster,
+            fit: widget.fit,
+            placeholder: Container(color: v.glass),
+          )
+        else
+          Container(color: v.glass),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: SizedBox(
+            height: 1.6,
+            child: LinearProgressIndicator(
+              minHeight: 1.6,
+              backgroundColor: Colors.transparent,
+              valueColor: AlwaysStoppedAnimation<Color>(v.accent.withValues(alpha: 0.65)),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -759,6 +813,8 @@ class _CachedVideoPlayerState extends State<CachedVideoPlayer> {
     final v = context.v;
     final controller = _controller;
     if (_failed) {
+      final hasPoster = (widget.posterUrl ?? '').trim().isNotEmpty;
+      if (hasPoster) return _poster(context);
       return Container(
         color: v.glass,
         alignment: Alignment.center,
@@ -766,26 +822,25 @@ class _CachedVideoPlayerState extends State<CachedVideoPlayer> {
       );
     }
     if (controller == null || !controller.value.isInitialized) {
-      return Container(
-        color: v.glass,
-        alignment: Alignment.center,
-        child: SizedBox(
-          width: 20,
-          height: 20,
-          child: CircularProgressIndicator(strokeWidth: 1.4, color: v.muted),
-        ),
+      return AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        child: KeyedSubtree(key: const ValueKey('poster'), child: _poster(context)),
       );
     }
     return Stack(
       fit: StackFit.expand,
       children: [
-        FittedBox(
-          fit: widget.fit,
-          clipBehavior: Clip.hardEdge,
-          child: SizedBox(
-            width: controller.value.size.width,
-            height: controller.value.size.height,
-            child: VideoPlayer(controller),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 380),
+          child: FittedBox(
+            key: ValueKey('video-${widget.url}'),
+            fit: widget.fit,
+            clipBehavior: Clip.hardEdge,
+            child: SizedBox(
+              width: controller.value.size.width,
+              height: controller.value.size.height,
+              child: VideoPlayer(controller),
+            ),
           ),
         ),
         if (widget.showMuteButton)
@@ -819,6 +874,7 @@ class NetworkVideo extends StatelessWidget {
     this.loop = true,
     this.showMuteButton = true,
     this.fit = BoxFit.cover,
+    this.posterUrl,
   });
 
   final String url;
@@ -826,6 +882,7 @@ class NetworkVideo extends StatelessWidget {
   final bool loop;
   final bool showMuteButton;
   final BoxFit fit;
+  final String? posterUrl;
 
   @override
   Widget build(BuildContext context) => CachedVideoPlayer(
@@ -834,6 +891,7 @@ class NetworkVideo extends StatelessWidget {
         loop: loop,
         showMuteButton: showMuteButton,
         fit: fit,
+        posterUrl: posterUrl,
       );
 }
 

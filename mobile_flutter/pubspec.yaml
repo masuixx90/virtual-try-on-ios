@@ -1,7 +1,7 @@
 name: vestia
 description: "VESTIA · AI Virtual Atelier (overseas iOS client)"
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.1.1+3
 
 environment:
   sdk: ^3.11.5

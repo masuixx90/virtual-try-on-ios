@@ -153,7 +153,7 @@ class AppStrings {
 
     'fittingTitle': {AppLocale.zhHans: '试衣间', AppLocale.zhHant: '試衣間', AppLocale.en: 'Atelier'},
     'modeAI': {AppLocale.zhHans: 'AI 试穿', AppLocale.zhHant: 'AI 試穿', AppLocale.en: 'AI Try-on'},
-    'modeCanvas': {AppLocale.zhHans: '自由搭配', AppLocale.zhHant: '自由搭配', AppLocale.en: 'Canvas'},
+    'modeCanvas': {AppLocale.zhHans: '穿搭画布', AppLocale.zhHant: '穿搭畫布', AppLocale.en: 'Canvas'},
     'quickPoses': {AppLocale.zhHans: '精选姿势', AppLocale.zhHant: '精選姿勢', AppLocale.en: 'Featured poses'},
     'allPoses': {AppLocale.zhHans: '全部姿势', AppLocale.zhHant: '全部姿勢', AppLocale.en: 'All poses'},
     'mood': {AppLocale.zhHans: '神态', AppLocale.zhHant: '神態', AppLocale.en: 'Expression'},
@@ -350,7 +350,7 @@ class AppStrings {
     'marketInWardrobe': {AppLocale.zhHans: '已在衣柜', AppLocale.zhHant: '已在衣櫥', AppLocale.en: 'In wardrobe'},
 
     // ---------- v1.1 试衣间双模式 ----------
-    'modeImmersive': {AppLocale.zhHans: '沉浸试衣', AppLocale.zhHant: '沉浸試衣', AppLocale.en: 'Immersive'},
+    'modeImmersive': {AppLocale.zhHans: '沉浸展示', AppLocale.zhHant: '沉浸展示', AppLocale.en: 'Immersive'},
     'generateStill': {AppLocale.zhHans: '生成定妆照', AppLocale.zhHant: '生成定妝照', AppLocale.en: 'Generate still'},
     'generateVideo': {AppLocale.zhHans: '生成 5s 视频', AppLocale.zhHant: '生成 5s 影片', AppLocale.en: 'Generate 5s video'},
     'choosePose': {AppLocale.zhHans: '选择生成姿势', AppLocale.zhHant: '選擇生成姿勢', AppLocale.en: 'Choose a pose'},
@@ -369,6 +369,15 @@ class AppStrings {
       AppLocale.zhHant: '拍攝建議：全身照請盡量穿著貼身/修身衣物（避免寬鬆厚重外套或長裙），否則會影響 AI 對身材比例的還原及後續換裝貼合效果。',
       AppLocale.en: 'Tip: wear fitted clothing for the full-body shot (avoid loose coats or long skirts), otherwise AI body proportion and try-on fit will be affected.',
     },
+    'poseVideoHint': {
+      AppLocale.zhHans: '该姿势暂无视频，可一键生成该姿势，或先预览默认动态',
+      AppLocale.zhHant: '該姿勢暫無影片，可一鍵生成該姿勢，或先預覽預設動態',
+      AppLocale.en: 'No video for this pose yet — generate it, or preview the default motion.',
+    },
+    'layerL0': {AppLocale.zhHans: '丝袜打底', AppLocale.zhHant: '絲襪打底', AppLocale.en: 'Base'},
+    'layerL1': {AppLocale.zhHans: '主装', AppLocale.zhHant: '主裝', AppLocale.en: 'Main'},
+    'layerL2': {AppLocale.zhHans: '外套', AppLocale.zhHant: '外套', AppLocale.en: 'Outer'},
+    'layerL3': {AppLocale.zhHans: '鞋包配饰', AppLocale.zhHant: '鞋包配飾', AppLocale.en: 'Shoes & bags'},
   };
 }
 

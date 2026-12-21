@@ -445,7 +445,12 @@ class _PureVideoCarouselState extends State<_PureVideoCarousel> {
   Widget build(BuildContext context) {
     final v = context.v;
     final videos = widget.videos;
-    final url = videos.isEmpty ? '' : strOf(videos[_index]['video_url']);
+    final current = videos.isEmpty ? const <String, dynamic>{} : videos[_index];
+    final url = strOf(current['video_url']);
+    final poster = strOf(
+      current['cover_url'],
+      strOf(current['still_url'], strOf(current['poster_url'])),
+    );
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
@@ -468,6 +473,7 @@ class _PureVideoCarouselState extends State<_PureVideoCarousel> {
                       key: ValueKey(url),
                       showMuteButton: false,
                       fit: BoxFit.cover,
+                      posterUrl: poster.isEmpty ? null : poster,
                     ),
             ),
             // 纯净展示：仅底部细条指示，无任何文字遮挡。
