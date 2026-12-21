@@ -492,11 +492,6 @@ class _FittingPageState extends ConsumerState<FittingPage> {
     if (_moodKey.isEmpty && moods.isNotEmpty) _moodKey = strOf(moods.first['key']);
     final poseGroups = listOfMaps(posesPayload['groups']);
     final auth = ref.watch(authProvider);
-    final wardrobe = ref.watch(wardrobeProvider);
-    final ready = wardrobe.items.where((item) {
-      final status = strOf(item['status'], 'ready');
-      return status == 'ready' || status == 'succeeded';
-    }).toList();
     final avatars = ref.watch(avatarsProvider).valueOrNull ?? const [];
     final avatar = avatars.isEmpty ? null : avatars.first;
     final avatarId = avatar == null ? '' : strOf(avatar['id']);
@@ -529,12 +524,54 @@ class _FittingPageState extends ConsumerState<FittingPage> {
           if (_immersive)
             _immersiveStage(context, displayVideo, displayPoster)
           else
-            _canvasPreview(context, avatarUrl),
+            Positioned.fill(
+              child: Column(
+                children: [
+                  Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _canvasPreview(context, avatarUrl),
+                        if (_canvasItems.isNotEmpty)
+                          Positioned(
+                            right: 12,
+                            top: MediaQuery.of(context).padding.top + 62,
+                            child: Column(
+                              children: [
+                                _canvasFab(Icons.casino_rounded, _shuffleCanvas),
+                                const SizedBox(height: 8),
+                                _canvasFab(Icons.delete_outline_rounded, _clearCanvas),
+                              ],
+                            ),
+                          ),
+                        if (_canvasItems.isNotEmpty)
+                          Positioned(
+                            left: 14,
+                            bottom: 12,
+                            child: _canvasCountPill(context),
+                          ),
+                      ],
+                    ),
+                  ),
+                  // 底部仅 1 行高定 Dock：选衣 / 姿势 / 试穿生成。
+                  _canvasDock(
+                    context,
+                    pose,
+                    poses,
+                    poseGroups,
+                    moods,
+                    stillCost,
+                    videoCost,
+                    avatar == null,
+                  ),
+                ],
+              ),
+            ),
           if (_immersive)
             Positioned(
               right: 10,
               top: MediaQuery.of(context).padding.top + 70,
-              bottom: 24,
+              bottom: MediaQuery.of(context).padding.bottom + 96,
               child: _poseRail(context, poses, pose, poseGroups, moods),
             ),
           Positioned(
@@ -573,24 +610,421 @@ class _FittingPageState extends ConsumerState<FittingPage> {
                 ),
               ),
             ),
-          // 沉浸展示为极致纯净全屏：不渲染任何底部面板。
-          if (!_immersive)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: _bottomPanel(
-                context,
-                ready,
-                moods,
-                stillCost,
-                videoCost,
-                avatar == null,
-                onChoosePose: () => _openPoseDrawer(poses, poseGroups, moods),
-                poseLabel: strOf(pose['name'], ''),
+          // 沉浸展示为极致纯净全屏：不渲染任何底部 Dock。
+        ],
+      ),
+    );
+  }
+
+  Widget _canvasFab(IconData icon, VoidCallback onTap) {
+    final v = context.v;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: v.glassStrong,
+          shape: BoxShape.circle,
+          border: Border.all(color: v.line),
+          boxShadow: [
+            BoxShadow(color: v.shadow.withValues(alpha: 0.16), blurRadius: 12, offset: const Offset(0, 4)),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: Icon(icon, size: 17, color: v.text),
+      ),
+    );
+  }
+
+  Widget _canvasCountPill(BuildContext context) {
+    final v = context.v;
+    final s = context.s;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: v.glassStrong,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: v.line),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.layers_rounded, size: 12, color: v.accent),
+          const SizedBox(width: 5),
+          Text(
+            '${s.t('canvasPicked')} ${_canvasItems.length} ${s.t('itemsUnit')}',
+            style: TextStyle(fontSize: 10, color: v.textSoft, letterSpacing: 0.4),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _clearCanvas() {
+    setState(() => _canvasItems.clear());
+  }
+
+  /// 底部 1 行高定 Dock：+ 选衣服 / 姿势 / ✨ 试穿生成。
+  Widget _canvasDock(
+    BuildContext context,
+    Map<String, dynamic> pose,
+    List<Map<String, dynamic>> poses,
+    List<Map<String, dynamic>> groups,
+    List<Map<String, dynamic>> moods,
+    int stillCost,
+    int videoCost,
+    bool noAvatar,
+  ) {
+    final v = context.v;
+    final s = context.s;
+    final poseName = strOf(pose['name'], s.t('pose'));
+    return Container(
+      padding: EdgeInsets.fromLTRB(12, 8, 12, 8 + MediaQuery.of(context).padding.bottom),
+      decoration: BoxDecoration(
+        color: v.sheet,
+        border: Border(top: BorderSide(color: v.line)),
+      ),
+      child: SizedBox(
+        height: 56,
+        child: Row(
+          children: [
+            GestureDetector(
+              onTap: () => _openGarmentPicker(context),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 11),
+                height: 56,
+                decoration: BoxDecoration(
+                  color: v.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: v.line),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.add_rounded, size: 17, color: v.text),
+                    const SizedBox(height: 1),
+                    Text(s.t('dockPick'), style: TextStyle(fontSize: 8.5, color: v.textSoft)),
+                  ],
+                ),
               ),
             ),
-        ],
+            const SizedBox(width: 8),
+            Expanded(
+              child: GestureDetector(
+                onTap: () => _openPoseDrawer(poses, groups, moods),
+                child: Container(
+                  height: 56,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: v.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: v.line),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.self_improvement_rounded, size: 15, color: v.accent),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          poseName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 10.5, color: v.text, letterSpacing: 0.3),
+                        ),
+                      ),
+                      Icon(Icons.keyboard_arrow_up_rounded, size: 15, color: v.muted),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            GestureDetector(
+              onTap: noAvatar
+                  ? () => context.push('/avatar-setup')
+                  : () => _openGenerateSheet(stillCost, videoCost),
+              child: Container(
+                height: 56,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: [v.accent, Color.lerp(v.accent, Colors.black, 0.24)!]),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '✨ ${s.t('dockGenerate')}',
+                  maxLines: 1,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: v.onAccent, letterSpacing: 0.3),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 半屏选衣抽屉：我的衣柜 | 衣柜市场 + L0~L3 分层单品网格。
+  void _openGarmentPicker(BuildContext context) {
+    if (_pickSource == 'market' && !_marketRequested) {
+      _marketRequested = true;
+      ref.read(marketProvider.notifier).load();
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => StatefulBuilder(
+        builder: (sheetCtx, setSheet) {
+          final v = sheetCtx.v;
+          final s = sheetCtx.s;
+          final wardrobe = ref.read(wardrobeProvider).items;
+          final market = ref.read(marketProvider);
+          final rows = (_pickSource == 'market' ? market.items : wardrobe)
+              .cast<Map<String, dynamic>>();
+          final filtered = rows.where((item) {
+            if (_pickSource == 'mine') {
+              final status = strOf(item['status'], 'ready');
+              if (status != 'ready' && status != 'succeeded') return false;
+            }
+            if (_pickLayer == 'all') return true;
+            return _layerOf(item) == intOf(_pickLayer);
+          }).toList();
+          return VestiaSheet(
+            child: SizedBox(
+              height: MediaQuery.of(sheetCtx).size.height * 0.56,
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        s.t('selectGarments'),
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: v.text, letterSpacing: 0.4),
+                      ),
+                      const Spacer(),
+                      Text('${_canvasItems.length} ${s.t('items')}',
+                          style: TextStyle(fontSize: 10, color: v.textSoft)),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      SegmentedTabs(
+                        tabs: [
+                          (key: 'mine', label: s.t('marketTabMine')),
+                          (key: 'market', label: s.t('marketTabMarket')),
+                        ],
+                        value: _pickSource,
+                        padding: EdgeInsets.zero,
+                        onChanged: (value) {
+                          setSheet(() => _pickSource = value);
+                          if (value == 'market' && !_marketRequested) {
+                            _marketRequested = true;
+                            ref.read(marketProvider.notifier).load();
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 28,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final row in const [
+                          ['0', 'layerL0'],
+                          ['1', 'layerL1'],
+                          ['2', 'layerL2'],
+                          ['3', 'layerL3'],
+                          ['all', 'layerAll'],
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: GestureDetector(
+                              onTap: () => setSheet(() => _pickLayer = row[0]),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: _pickLayer == row[0] ? v.accentSoft : v.surface,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: _pickLayer == row[0] ? v.accentBorder : v.line),
+                                ),
+                                child: Text(
+                                  s.t(row[1]),
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    color: _pickLayer == row[0] ? v.accent : v.textSoft,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: filtered.isEmpty
+                        ? Center(
+                            child: Text(
+                              _pickSource == 'mine' ? s.t('emptyWardrobe') : s.t('marketEmpty'),
+                              style: TextStyle(fontSize: 11, color: v.muted),
+                            ),
+                          )
+                        : GridView.builder(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              mainAxisSpacing: 8,
+                              crossAxisSpacing: 8,
+                              childAspectRatio: 0.78,
+                            ),
+                            itemCount: filtered.length,
+                            itemBuilder: (_, i) {
+                              final item = filtered[i];
+                              final picked = _canvasItems.any((e) => e.id == strOf(item['id']));
+                              return GestureDetector(
+                                onTap: () {
+                                  _pickFromPanel(item, _pickSource == 'market');
+                                  setSheet(() {});
+                                },
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: v.surface,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: picked ? v.accent : v.line),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      RemoteImage(
+                                        strOf(item['cutout_url'], strOf(item['thumb_url'], strOf(item['studio_url']))),
+                                        fit: BoxFit.contain,
+                                        placeholder: Container(color: v.canvas),
+                                      ),
+                                      if (picked)
+                                        Positioned(
+                                          right: 5,
+                                          top: 5,
+                                          child: Container(
+                                            width: 18,
+                                            height: 18,
+                                            decoration: BoxDecoration(color: v.accent, shape: BoxShape.circle),
+                                            child: Icon(Icons.check_rounded, size: 12, color: v.onAccent),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// 生成方式二选一：静态定妆照 / 5s 视频。
+  void _openGenerateSheet(int stillCost, int videoCost) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        final v = sheetCtx.v;
+        final s = sheetCtx.s;
+        return VestiaSheet(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.t('dockGenerate'),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: v.text, letterSpacing: 0.4),
+                ),
+                const SizedBox(height: 12),
+                _generateOption(
+                  sheetCtx,
+                  title: s.t('genStillOption'),
+                  subtitle: '$stillCost ${s.t('points')}',
+                  icon: Icons.photo_camera_back_rounded,
+                  onTap: () {
+                    Navigator.of(sheetCtx).pop();
+                    _generate(video: false);
+                  },
+                ),
+                const SizedBox(height: 10),
+                _generateOption(
+                  sheetCtx,
+                  title: s.t('genVideoOption'),
+                  subtitle: '$videoCost ${s.t('points')}',
+                  icon: Icons.movie_filter_rounded,
+                  highlight: true,
+                  onTap: () {
+                    Navigator.of(sheetCtx).pop();
+                    _generate(video: true);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _generateOption(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required VoidCallback onTap,
+    bool highlight = false,
+  }) {
+    final v = context.v;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+          color: highlight ? v.accent.withValues(alpha: 0.10) : v.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: highlight ? v.accent : v.line),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: highlight ? v.accent : v.surfaceHi,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              alignment: Alignment.center,
+              child: Icon(icon, size: 17, color: highlight ? v.onAccent : v.text),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, maxLines: 2, style: TextStyle(fontSize: 12, color: v.text, height: 1.25)),
+                  const SizedBox(height: 3),
+                  Text(subtitle, style: TextStyle(fontSize: 10, color: v.muted)),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, size: 16, color: v.muted),
+          ],
+        ),
       ),
     );
   }
@@ -679,23 +1113,83 @@ class _FittingPageState extends ConsumerState<FittingPage> {
 
   Widget _immersiveStage(BuildContext context, String videoUrl, String posterUrl) {
     final v = context.v;
+    Widget core;
     if (videoUrl.isNotEmpty) {
       // key 绑定 URL：切换姿势立刻销毁旧控制器并加载新视频。
-      return CachedVideoPlayer(
+      core = CachedVideoPlayer(
         videoUrl,
         key: ValueKey(videoUrl),
         showMuteButton: false,
         fit: BoxFit.cover,
         posterUrl: posterUrl.isEmpty ? null : posterUrl,
       );
+    } else if (posterUrl.isNotEmpty) {
+      core = RemoteImage(posterUrl, fit: BoxFit.cover, placeholder: Container(color: v.canvas));
+    } else {
+      core = Container(
+        color: v.canvas,
+        alignment: Alignment.center,
+        child: Icon(Icons.accessibility_new_rounded, size: 120, color: v.muted.withValues(alpha: 0.35)),
+      );
     }
-    if (posterUrl.isNotEmpty) {
-      return RemoteImage(posterUrl, fit: BoxFit.cover, placeholder: Container(color: v.canvas));
-    }
-    return Container(
-      color: v.canvas,
-      alignment: Alignment.center,
-      child: Icon(Icons.accessibility_new_rounded, size: 120, color: v.muted.withValues(alpha: 0.35)),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(child: core),
+        // 顶部羽化：视频与状态栏/顶部 Tab 胶囊自然融合。
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          height: 130,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [v.bg, v.bg.withValues(alpha: 0.55), v.bg.withValues(alpha: 0)],
+                  stops: const [0, 0.45, 1],
+                ),
+              ),
+            ),
+          ),
+        ),
+        // 底部羽化：视频与底部 TabBar 之间不再有生硬切割线。
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 170,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [v.bg, v.bg.withValues(alpha: 0.6), v.bg.withValues(alpha: 0)],
+                  stops: const [0, 0.4, 1],
+                ),
+              ),
+            ),
+          ),
+        ),
+        // 深色模式暗室聚光灯：中心完全透明，仅四周轻压，保留人物与服装真实色彩。
+        if (v.bg.computeLuminance() < 0.4)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    radius: 0.92,
+                    colors: [Colors.transparent, v.bg.withValues(alpha: 0.42)],
+                    stops: const [0.58, 1],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -714,15 +1208,19 @@ class _FittingPageState extends ConsumerState<FittingPage> {
       width: 58,
       padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
-        color: v.glass,
+        // 高对比度深色磨砂胶囊：在亮色白棚视频上依旧 100% 清晰。
+        color: const Color(0xB8121218),
         borderRadius: BorderRadius.circular(29),
-        border: Border.all(color: v.line),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.28), blurRadius: 18, offset: const Offset(0, 6)),
+        ],
       ),
       child: Column(
         children: [
           Text(
             s.t('quickPoses'),
-            style: TextStyle(fontSize: 7.5, color: v.muted, letterSpacing: 0.6),
+            style: TextStyle(fontSize: 7.5, color: Colors.white.withValues(alpha: 0.72), letterSpacing: 0.6),
           ),
           const SizedBox(height: 6),
           ...quick.map((pose) {
@@ -735,15 +1233,15 @@ class _FittingPageState extends ConsumerState<FittingPage> {
                 margin: const EdgeInsets.only(bottom: 7),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: active ? v.accent : v.glass,
-                  border: Border.all(color: active ? v.accent : v.line),
+                  color: active ? v.accent : Colors.white.withValues(alpha: 0.10),
+                  border: Border.all(color: active ? v.accent : Colors.white.withValues(alpha: 0.18)),
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   strOf(pose['glyph'], strOf(pose['name'], '·').characters.first),
                   style: TextStyle(
                     fontSize: 13,
-                    color: active ? v.onAccent : v.text,
+                    color: active ? v.onAccent : Colors.white,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -758,16 +1256,16 @@ class _FittingPageState extends ConsumerState<FittingPage> {
               height: 42,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: v.glass,
-                border: Border.all(color: v.line),
+                color: Colors.white.withValues(alpha: 0.10),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
               ),
               alignment: Alignment.center,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.grid_view_rounded, size: 14, color: v.textSoft),
+                  Icon(Icons.grid_view_rounded, size: 14, color: Colors.white.withValues(alpha: 0.9)),
                   const SizedBox(height: 2),
-                  Text(s.t('allPoses'), style: TextStyle(fontSize: 6.5, color: v.textSoft)),
+                  Text(s.t('allPoses'), style: TextStyle(fontSize: 6.5, color: Colors.white.withValues(alpha: 0.75))),
                 ],
               ),
             ),
@@ -964,305 +1462,6 @@ class _FittingPageState extends ConsumerState<FittingPage> {
       return;
     }
     _addCanvasItem(item);
-  }
-
-  Widget _bottomPanel(
-    BuildContext context,
-    List<Map<String, dynamic>> ready,
-    List<Map<String, dynamic>> moods,
-    int stillCost,
-    int videoCost,
-    bool noAvatar, {
-    VoidCallback? onChoosePose,
-    String poseLabel = '',
-  }) {
-    final v = context.v;
-    final s = context.s;
-    final market = ref.watch(marketProvider);
-    if (_pickSource == 'market' && market.items.isEmpty && !market.loading && !_marketRequested) {
-      _marketRequested = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) ref.read(marketProvider.notifier).load();
-      });
-    }
-    final source = _pickSource == 'mine' ? ready : market.items;
-    final layerItems = source.where((item) => _layerOf(item) == intOf(_pickLayer)).toList();
-    final selectedIds = _canvasItems.map((e) => e.id).toSet();
-    final selectedCounts = <int, int>{};
-    for (final item in _canvasItems) {
-      selectedCounts[item.layer] = (selectedCounts[item.layer] ?? 0) + 1;
-    }
-    final layerLabels = {
-      0: s.t('layerL0'),
-      1: s.t('layerL1'),
-      2: s.t('layerL2'),
-      3: s.t('layerL3'),
-    };
-
-    return Container(
-      padding: EdgeInsets.fromLTRB(14, 10, 14, MediaQuery.of(context).padding.bottom + 10),
-      decoration: BoxDecoration(
-        color: v.sheet,
-        border: Border(top: BorderSide(color: v.line)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              SegmentedTabs(
-                tabs: [
-                  (key: 'mine', label: s.t('marketTabMine')),
-                  (key: 'market', label: s.t('marketTabMarket')),
-                ],
-                value: _pickSource,
-                padding: EdgeInsets.zero,
-                onChanged: (value) {
-                  setState(() => _pickSource = value);
-                  if (value == 'market') {
-                    _marketRequested = true;
-                    ref.read(marketProvider.notifier).load();
-                  }
-                },
-              ),
-              const Spacer(),
-              Text('${_canvasItems.length} ${s.t('items')}', style: TextStyle(fontSize: 10, color: v.textSoft)),
-              const SizedBox(width: 8),
-              _miniAction(Icons.shuffle_rounded, s.t('canvasShuffle'), _shuffleCanvas),
-              const SizedBox(width: 8),
-              _miniAction(Icons.refresh_rounded, s.t('canvasClear'), () => setState(_canvasItems.clear)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              for (final layer in const [0, 1, 2, 3]) ...[
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () => setState(() => _pickLayer = '$layer'),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      margin: EdgeInsets.only(right: layer == 3 ? 0 : 6),
-                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-                      decoration: BoxDecoration(
-                        color: _pickLayer == '$layer' ? v.accentSoft : v.glass,
-                        borderRadius: BorderRadius.circular(9),
-                        border: Border.all(color: _pickLayer == '$layer' ? v.accentBorder : v.line),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                'L$layer',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: _pickLayer == '$layer' ? v.accent : v.textSoft,
-                                ),
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                '${selectedCounts[layer] ?? 0}',
-                                style: TextStyle(fontSize: 9, color: v.muted),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              layerLabels[layer] ?? '',
-                              maxLines: 1,
-                              style: TextStyle(fontSize: 7.5, color: _pickLayer == '$layer' ? v.accent : v.muted),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 9),
-          SizedBox(
-            height: 66,
-            child: layerItems.isEmpty
-                ? Center(
-                    child: Text(
-                      _pickSource == 'mine' ? s.t('emptyWardrobe') : s.t('marketEmpty'),
-                      style: TextStyle(fontSize: 10, color: v.muted),
-                    ),
-                  )
-                : ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: layerItems.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final item = layerItems[index];
-                      final isMarket = _pickSource == 'market';
-                      final id = isMarket
-                          ? strOf(item['collected_garment_id'], strOf(item['id']))
-                          : strOf(item['id']);
-                      final selected = selectedIds.contains(id) ||
-                          (isMarket && boolOf(item['in_wardrobe']) && selectedIds.contains(strOf(item['collected_garment_id'])));
-                      return GestureDetector(
-                        onTap: () => _pickFromPanel(item, isMarket),
-                        onLongPress: selected
-                            ? () {
-                                final target = _canvasItems.where((e) => e.id == id).toList();
-                                if (target.isNotEmpty) _openCanvasItemActions(target.first);
-                              }
-                            : null,
-                        child: Container(
-                          width: 58,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            color: v.canvas,
-                            border: Border.all(color: selected ? v.accent : v.line, width: selected ? 1.4 : 1),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              RemoteImage(
-                                strOf(item['cutout_url'], strOf(item['studio_url'], strOf(item['raw_url']))),
-                                fit: BoxFit.contain,
-                                placeholder: Container(color: v.canvas),
-                              ),
-                              if (selected)
-                                Positioned(
-                                  right: 3,
-                                  top: 3,
-                                  child: Container(
-                                    width: 14,
-                                    height: 14,
-                                    decoration: BoxDecoration(color: v.accent, shape: BoxShape.circle),
-                                    child: Icon(Icons.check_rounded, size: 10, color: v.onAccent),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          const SizedBox(height: 9),
-          Row(
-            children: moods.map((mood) {
-              final active = strOf(mood['key']) == _moodKey;
-              return Expanded(
-                child: GestureDetector(
-                  onTap: () => setState(() => _moodKey = strOf(mood['key'])),
-                  child: Container(
-                    margin: EdgeInsets.only(right: mood == moods.last ? 0 : 6),
-                    height: 30,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      color: active ? v.accentSoft : v.glass,
-                      border: Border.all(color: active ? v.accentBorder : v.line),
-                    ),
-                    alignment: Alignment.center,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        strOf(mood['label'], '—'),
-                        style: TextStyle(fontSize: 9.5, color: active ? v.accent : v.textSoft),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 9),
-          GestureDetector(
-            onTap: onChoosePose,
-            child: Container(
-              height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: v.glass,
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: v.line),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.accessibility_new_rounded, size: 14, color: v.textSoft),
-                  const SizedBox(width: 7),
-                  Text(s.t('choosePose'), style: TextStyle(fontSize: 10.5, color: v.textSoft)),
-                  const Spacer(),
-                  Flexible(
-                    child: Text(
-                      poseLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10, color: v.accent),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(Icons.chevron_right_rounded, size: 14, color: v.muted),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 9),
-          if (noAvatar)
-            VestiaPrimaryButton(label: s.t('buildAvatar'), onTap: () => context.push('/avatar-setup'))
-          else
-            Row(
-              children: [
-                Expanded(
-                  child: VestiaGhostButton(
-                    label: '${s.t('generateStill')} · $stillCost',
-                    onTap: _busy ? null : () => _generate(video: false),
-                  ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  flex: 2,
-                  child: VestiaPrimaryButton(
-                    label: '✨ ${s.t('canvasGenerate')}',
-                    onTap: _busy ? null : () => _generate(video: true),
-                  ),
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _miniAction(IconData icon, String label, VoidCallback onTap, {bool accent = false}) {
-    final v = context.v;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: 9),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          color: accent ? v.accent : v.glass,
-          border: Border.all(color: accent ? Colors.transparent : v.line),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 12, color: accent ? v.onAccent : v.text),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(fontSize: 9, color: accent ? v.onAccent : v.textSoft),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Widget _canvasPreview(BuildContext context, String avatarUrl) {

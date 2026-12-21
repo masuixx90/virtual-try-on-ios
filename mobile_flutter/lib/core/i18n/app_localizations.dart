@@ -359,6 +359,16 @@ class AppStrings {
     'canvasClear': {AppLocale.zhHans: '清空画布', AppLocale.zhHant: '清空畫布', AppLocale.en: 'Clear'},
     'canvasGenerate': {AppLocale.zhHans: 'AI 真人上身 & 生成 5s 视频', AppLocale.zhHant: 'AI 真人上身 & 生成 5s 影片', AppLocale.en: 'AI try-on & 5s video'},
 
+    // ---------- 试衣间画布 Dock ----------
+    'dockPick': {AppLocale.zhHans: '选衣服', AppLocale.zhHant: '選衣服', AppLocale.en: 'Add pieces'},
+    'dockGenerate': {AppLocale.zhHans: '试穿生成', AppLocale.zhHant: '試穿生成', AppLocale.en: 'Generate'},
+    'pose': {AppLocale.zhHans: '姿势', AppLocale.zhHant: '姿勢', AppLocale.en: 'Pose'},
+    'layerAll': {AppLocale.zhHans: '全部', AppLocale.zhHant: '全部', AppLocale.en: 'All'},
+    'canvasPicked': {AppLocale.zhHans: '已选', AppLocale.zhHant: '已選', AppLocale.en: 'Selected'},
+    'itemsUnit': {AppLocale.zhHans: '件', AppLocale.zhHant: '件', AppLocale.en: 'items'},
+    'genStillOption': {AppLocale.zhHans: '生成静态定妆照', AppLocale.zhHant: '生成靜態定妝照', AppLocale.en: 'Static still photo'},
+    'genVideoOption': {AppLocale.zhHans: 'AI 真人上身 & 生成 5s 视频', AppLocale.zhHant: 'AI 真人上身 & 生成 5s 影片', AppLocale.en: 'AI try-on & 5s video'},
+
     // ---------- v1.1 数字分身双槽位 ----------
     'avatarFullbodySlot': {AppLocale.zhHans: '全身照', AppLocale.zhHant: '全身照', AppLocale.en: 'Full-body photo'},
     'avatarPortraitSlot': {AppLocale.zhHans: '正面大头照', AppLocale.zhHant: '正面大頭照', AppLocale.en: 'Front headshot'},
