@@ -10,6 +10,7 @@ import '../../core/i18n/app_localizations.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/json_utils.dart';
+import '../../shared/alpha_video_player.dart';
 import '../../shared/widgets.dart';
 import '../../state/providers.dart';
 
@@ -59,6 +60,7 @@ class _FittingPageState extends ConsumerState<FittingPage> {
   String? _progressLabel;
   String? _stillUrl;
   String? _videoUrl;
+  String? _alphaVideoUrl;
   String _outfitId = '';
   String _videoPoseId = '';
   String _pickLayer = '1';
@@ -193,6 +195,20 @@ class _FittingPageState extends ConsumerState<FittingPage> {
     return '';
   }
 
+  /// 找到与该视频配套的 Packed-Alpha 透明视频（无则为空串）。
+  String _alphaFor(String videoUrl) {
+    if (videoUrl.isEmpty) return '';
+    if (videoUrl == (_videoUrl ?? '') && (_alphaVideoUrl ?? '').isNotEmpty) {
+      return _alphaVideoUrl!;
+    }
+    for (final outfit in _latestOutfits) {
+      if (strOf(outfit['video_url']) == videoUrl && boolOf(outfit['is_packed_alpha'])) {
+        return strOf(outfit['alpha_video_url']);
+      }
+    }
+    return '';
+  }
+
   /// 沉浸展示封面（定妆照）：本次生成 → 最近穿搭 → 分身打底照。
   String _immersivePoster(Map<String, dynamic>? avatar) {
     if ((_stillUrl ?? '').isNotEmpty) return _stillUrl!;
@@ -243,6 +259,7 @@ class _FittingPageState extends ConsumerState<FittingPage> {
       _progressLabel = s.t('generating');
       _stillUrl = null;
       _videoUrl = null;
+      _alphaVideoUrl = null;
     });
     try {
       final avatarList = ref.read(avatarsProvider).valueOrNull ?? const [];
@@ -285,6 +302,9 @@ class _FittingPageState extends ConsumerState<FittingPage> {
         if (!mounted) return;
         setState(() {
           _videoUrl = url.isEmpty ? null : url;
+          _alphaVideoUrl = boolOf(videoResult['is_packed_alpha'])
+              ? strOf(videoResult['alpha_video_url'])
+              : null;
           _progressLabel = null;
           if (url.isNotEmpty) {
             _videoPoseId = poseId;
@@ -522,7 +542,7 @@ class _FittingPageState extends ConsumerState<FittingPage> {
         fit: StackFit.expand,
         children: [
           if (_immersive)
-            _immersiveStage(context, displayVideo, displayPoster)
+            _immersiveStage(context, displayVideo, displayPoster, _alphaFor(displayVideo))
           else
             Positioned.fill(
               child: Column(
@@ -1111,8 +1131,72 @@ class _FittingPageState extends ConsumerState<FittingPage> {
     );
   }
 
-  Widget _immersiveStage(BuildContext context, String videoUrl, String posterUrl) {
+  /// 动态主题舞台：随深浅主题与 5 款强调色实时换肤的秀场背景。
+  Widget _themeStage(BuildContext context) {
     final v = context.v;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: v.bg),
+        // 强调色径向秀场氛围光
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(0, -0.28),
+              radius: 1.05,
+              colors: [v.accent.withValues(alpha: 0.18), v.accent.withValues(alpha: 0)],
+              stops: const [0, 1],
+            ),
+          ),
+        ),
+        // 人物脚底柔和落地椭圆阴影
+        Align(
+          alignment: const Alignment(0, 0.82),
+          child: FractionallySizedBox(
+            widthFactor: 0.52,
+            child: Container(
+              height: 30,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: [
+                  BoxShadow(
+                    color: v.shadow.withValues(alpha: 0.34),
+                    blurRadius: 40,
+                    spreadRadius: 10,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _immersiveStage(
+    BuildContext context,
+    String videoUrl,
+    String posterUrl, [
+    String alphaUrl = '',
+  ]) {
+    final v = context.v;
+    // Packed-Alpha 透明视频：真透明人像直接融入动态主题舞台
+    if (alphaUrl.isNotEmpty) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _themeStage(context),
+          Positioned.fill(
+            child: AlphaVideoPlayer(
+              alphaUrl,
+              key: ValueKey(alphaUrl),
+              fit: BoxFit.cover,
+              posterUrl: posterUrl.isEmpty ? null : posterUrl,
+            ),
+          ),
+        ],
+      );
+    }
     Widget core;
     if (videoUrl.isNotEmpty) {
       // key 绑定 URL：切换姿势立刻销毁旧控制器并加载新视频。

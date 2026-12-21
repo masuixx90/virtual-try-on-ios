@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/json_utils.dart';
+import '../../shared/alpha_video_player.dart';
 import '../../shared/widgets.dart';
 import '../../state/providers.dart';
 
@@ -447,6 +448,9 @@ class _PureVideoCarouselState extends State<_PureVideoCarousel> {
     final videos = widget.videos;
     final current = videos.isEmpty ? const <String, dynamic>{} : videos[_index];
     final url = strOf(current['video_url']);
+    final alphaUrl = boolOf(current['is_packed_alpha'])
+        ? strOf(current['alpha_video_url'])
+        : '';
     final poster = strOf(
       current['cover_url'],
       strOf(current['still_url'], strOf(current['poster_url'])),
@@ -461,20 +465,27 @@ class _PureVideoCarouselState extends State<_PureVideoCarousel> {
           children: [
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 420),
-              child: url.isEmpty
+              child: url.isEmpty && alphaUrl.isEmpty
                   ? Container(
                       key: const ValueKey('empty'),
                       color: v.canvas,
                       alignment: Alignment.center,
                       child: Icon(Icons.play_circle_outline_rounded, size: 40, color: v.muted),
                     )
-                  : CachedVideoPlayer(
-                      url,
-                      key: ValueKey(url),
-                      showMuteButton: false,
-                      fit: BoxFit.cover,
-                      posterUrl: poster.isEmpty ? null : poster,
-                    ),
+                  : alphaUrl.isNotEmpty
+                      ? AlphaVideoPlayer(
+                          alphaUrl,
+                          key: ValueKey(alphaUrl),
+                          fit: BoxFit.cover,
+                          posterUrl: poster.isEmpty ? null : poster,
+                        )
+                      : CachedVideoPlayer(
+                          url,
+                          key: ValueKey(url),
+                          showMuteButton: false,
+                          fit: BoxFit.cover,
+                          posterUrl: poster.isEmpty ? null : poster,
+                        ),
             ),
             // 纯净展示：仅底部细条指示，无任何文字遮挡。
             if (videos.length > 1)
